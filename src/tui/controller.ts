@@ -9,42 +9,34 @@ import type { ProviderId } from "../protocol/types.js";
 import type { SetupSnapshot, WeknoraConnectionSnapshot, NitterConnectionSnapshot } from "../config/manage.js";
 import { msg } from "./messages.js";
 import type { TuiLang } from "./messages.js";
+import { editForm, type FormEdit } from "./form-input.js";
+import type { ConnectionId, UseGptStatus } from "../diagnostics/services.js";
+export type { UseGptStatus } from "../diagnostics/services.js";
+
+import { CONTEXT, ORDER_TAB, SETUP_GOALS, contextDefinition, contextForPage, isProviderContext, pageTabs, providerForContext, serviceLabel, type Page } from "./contexts.js";
+export { ORDER_TAB, pageTabs } from "./contexts.js";
+export type { Page } from "./contexts.js";
 
 export type Region = "top" | "menu" | "content";
-export type Page = "providers" | "config" | "knowledge" | "tools" | "social" | "settings";
 export type Mode = "browse" | "form";
-export const CONTEXT_COUNT = 6;                       // 4 web providers + WeKnora + UseGPT (ADR 0024 item 3)
-const NITTER_TAB = 7;                          // Social media page (ADR 0026)
-export const ORDER_TAB = 6;                           // pseudo context: search order rides the strip, not the menu
 export const MENU_VALUES = ["providers", "social", "knowledge", "tools", "settings", "exit"] as const;
 
-/** Context tabs the top strip shows per page; [] means the strip renders the page's full name instead. */
-export function pageTabs(page: Page): number[] {
-  if (page === "providers" || page === "config") return [0, 1, 2, 3, ORDER_TAB]; // search engines + order
-  if (page === "knowledge") return [4];
-  if (page === "tools") return [5];
-  if (page === "social") return [NITTER_TAB];
-  return [];
-}
-
-/** Which tab the strip highlights: the order page selects the pseudo tab, pages select their context. */
 export function selectedTab(state: State): number {
   return state.page === "config" ? ORDER_TAB : state.context;
 }
 
-/** Apply a page change without moving focus; menu navigation and tab switches share this. */
+/** Menu and tab navigation share the catalog; visiting a page never configures it. */
 function switchPage(state: State, page: Page): State {
-  const context = page === "knowledge" ? 4 : page === "tools" ? 5 : page === "social" ? NITTER_TAB : page === "providers" && state.context >= 4 ? 0 : state.context;
+  const context = page === "providers" ? (isProviderContext(state.context) ? state.context : CONTEXT.exa)
+    : page === "config" ? state.context : contextForPage(page) ?? state.context;
   const next = { ...state, page, context, row: 0 };
   return page === "config" ? { ...next, orderDraft: null } : next;
 }
 
 function tabTo(state: State, target: number): State {
-  if (target === ORDER_TAB) return switchPage(state, "config");
-  if (target === 4) return switchPage(state, "knowledge");
-  if (target === 5) return switchPage(state, "tools");
-  if (target === NITTER_TAB) return switchPage(state, "social");
-  return switchPage({ ...state, context: target }, "providers");
+  const context = contextDefinition(target);
+  if (!context) return state;
+  return target === ORDER_TAB ? switchPage(state, "config") : switchPage({ ...state, context: target }, context.page);
 }
 
 export interface PreviewSource { label: string; value: string }
@@ -64,6 +56,7 @@ export interface FormState {
   provider: ProviderId | "weknora" | "nitter" | "usegpt";
   reference: string | null;  // null = add, otherwise edit existing local key (or old instance URL)
   draft: string;             // typed value; secrets only ever held in memory (ADR 0016)
+  caret?: number;            // grapheme offset; absent means end of the draft
   original?: string;         // prefilled value of an edit form; Esc discards silently while draft still equals it
   typing: boolean;           // Enter starts editing, Enter commits, Esc reverts
   intent: "key" | "instAdd" | "instEdit" | "cidrAdd" | "cidrEdit" | "wekUrl" | "wekKey" | "wekKb" | "nitterUrl" | "nitterKey" | "usegptTunnel" | "usegptDir" | "usegptKey";
@@ -85,13 +78,20 @@ export interface ModalState {
   context?: { provider?: ProviderId; reference?: string | undefined; variable?: string | undefined };
 }
 
+export type VerifiedConnection = "weknora" | "nitter";
+export interface ConnectionVerification {
+  status: "running" | "success" | "failure" | "cancelled";
+  detail?: string;
+  checkedAt?: number;
+}
+
 export interface State {
   lang: TuiLang;
   credentialFile?: string;
   region: Region;
   menuCursor: number;
   page: Page;
-  context: number;          // 0..5
+  context: number;          // internal tab value from SERVICE_CONTEXTS
   row: number;
   mode: Mode;
   status: string;
@@ -107,9 +107,9 @@ export interface State {
   weknora: WeknoraConnectionSnapshot | null;
   nitter: NitterConnectionSnapshot | null;
   usegpt: UseGptStatus | null;
+  connectionErrors?: ConnectionId[];
+  connectionVerifications?: Partial<Record<VerifiedConnection, ConnectionVerification>>;
 }
-
-export interface UseGptStatus { configured: boolean; daemonRunning: boolean; tunnelRunning: boolean; issues: string[]; tunnelId?: string | undefined; dataDir?: string | undefined; keySource: "missing" | "file" | "environment" | "invalid"; savedKey: boolean; sharedProviders?: ProviderId[] }
 
 export type Op =
   | { kind: "addKey"; provider: ProviderId; secret: string }
@@ -152,8 +152,7 @@ export type Event =
   | { type: "keyEdit" }
   | { type: "keyRemoveStart" }
   | { type: "keyToggle" }
-  | { type: "formType"; text: string }
-  | { type: "formBackspace" }
+  | FormEdit
   | { type: "formEnter" }        // start typing / commit field
   | { type: "formSave" }         // Ctrl-S
   | { type: "formDone" }         // host: op succeeded, leave form
@@ -167,6 +166,7 @@ export type Event =
   | { type: "pageSet"; page: Page }
   | { type: "rowSet"; row: number }
   | { type: "opDone"; kind: Op["kind"] }
+  | { type: "goalIntent" }
   | { type: "quitIntent" }
   | { type: "language"; lang: TuiLang }
   // P3 test flow (host feeds runner callbacks back as events; Esc stop lives in the host)
@@ -176,7 +176,9 @@ export type Event =
   | { type: "testResult"; provider: string; entry: DiagEntry }
   | { type: "testEnd"; cancelled: boolean }
   // P4 connection events
-  | { type: "connData"; weknora: WeknoraConnectionSnapshot | null; nitter: NitterConnectionSnapshot | null; usegpt: UseGptStatus | null }
+  | { type: "connData"; weknora: WeknoraConnectionSnapshot | null; nitter: NitterConnectionSnapshot | null; usegpt: UseGptStatus | null; errors?: ConnectionId[] }
+  | { type: "connectionVerifyStart"; connection: VerifiedConnection }
+  | { type: "connectionVerifyResult"; connection: VerifiedConnection; result: ConnectionVerification }
   | { type: "usegptDiagnosis"; issues: string[] }
   | { type: "serviceBusy"; on: boolean };
 
@@ -187,13 +189,13 @@ export type Effect =
   | { type: "testRun"; provider: ProviderId; mode: "pool" | "allKeys"; references: string[] }
   | { type: "service"; action: "wekVerify" | "nitterVerify" | "usegptDiagnose" | "usegptHubStart" | "usegptHubStop" | "usegptTunnelStart" | "usegptTunnelStop" };
 
-export function initialState(lang: TuiLang, status: string, context = 0): State {
-  const page: Page = context === 4 ? "knowledge" : context === 5 ? "tools" : context === NITTER_TAB ? "social" : "providers";
+export function initialState(lang: TuiLang, status: string, context: number = CONTEXT.exa): State {
+  const page = contextDefinition(context)?.page ?? "providers";
   return {
-    lang, region: context >= 4 ? "content" : "top", menuCursor: MENU_VALUES.indexOf(page), page, context, row: 0,
+    lang, region: isProviderContext(context) ? "top" : "content", menuCursor: MENU_VALUES.indexOf(page === "config" ? "providers" : page), page, context, row: 0,
     mode: "browse", status, statusWarn: false, loading: true, snapshot: null,
     modal: null, form: null,
-    orderDraft: null, diagnostics: [], testing: null, svcBusy: null, weknora: null, nitter: null, usegpt: null,
+    orderDraft: null, diagnostics: [], testing: null, svcBusy: null, weknora: null, nitter: null, usegpt: null, connectionVerifications: {},
   };
 }
 
@@ -205,25 +207,24 @@ const CONFIRM_ITEMS = (lang: TuiLang) => [
   { value: "yes", label: msg(lang, "confirm") },
 ];
 
-const PROV_LABELS: Record<string, string> = { exa: "Exa", tavily: "Tavily", firecrawl: "Firecrawl", searxng: "SearXNG" };
-
 export function currentProvider(state: State) {
-  return state.snapshot?.providers[state.context] ?? null;
+  const id = providerForContext(state.context);
+  return state.snapshot?.providers.find(provider => provider.id === id) ?? null;
 }
 
 /** Only the selected singleton key row; never fabricates a pool or enable state. */
 export function selectedConnectionKey(state: State) {
-  if (state.context === 4 && state.row === 1) {
+  if (state.context === CONTEXT.weknora && state.row === 1) {
     const wk = state.weknora;
     return { provider: "weknora" as const, reference: wk?.source === "environment" ? "env:WEKNORA_API_KEY" : "env:ARKSPACE_WEKNORA_API_KEY",
       hasLocal: wk?.hasLocal ?? false, external: Boolean(wk && wk.source !== "managed"), sharedProviders: wk?.sharedProviders ?? [] };
   }
-  if (state.context === NITTER_TAB && state.row === 1) {
+  if (state.context === CONTEXT.nitter && state.row === 1) {
     const n = state.nitter;
     return { provider: "nitter" as const, reference: n?.source === "environment" ? "env:NITTER_API_TOKEN" : "env:ARKSPACE_NITTER_API_TOKEN",
       hasLocal: n?.hasLocal ?? false, external: Boolean(n && n.source !== "managed"), sharedProviders: n?.sharedProviders ?? [] };
   }
-  if (state.context === 5 && state.row === 5) {
+  if (state.context === CONTEXT.usegpt && state.row === 5) {
     const u = state.usegpt;
     return { provider: "usegpt" as const, reference: "env:CONTROL_PLANE_API_KEY", hasLocal: u?.savedKey ?? false,
       external: u?.keySource === "environment" || u?.keySource === "invalid", sharedProviders: u?.sharedProviders ?? [] };
@@ -235,9 +236,9 @@ export function selectedConnectionKey(state: State) {
 export function connectionRow(state: State): { kind: "edit"; filled: boolean } | { kind: "action" } | null {
   const w = state.weknora, n = state.nitter, u = state.usegpt;
   const fields: Record<number, Record<number, unknown>> = {
-    4: { 0: w?.baseUrl, 1: w?.hasLocal, 2: w?.defaultKnowledgeBaseId },
-    [NITTER_TAB]: { 0: n?.baseUrl, 1: n?.hasLocal },
-    5: { 3: u?.tunnelId, 4: u?.dataDir, 5: u?.savedKey },
+    [CONTEXT.weknora]: { 0: w?.baseUrl, 1: w?.hasLocal, 2: w?.defaultKnowledgeBaseId },
+    [CONTEXT.nitter]: { 0: n?.baseUrl, 1: n?.hasLocal },
+    [CONTEXT.usegpt]: { 3: u?.tunnelId, 4: u?.dataDir, 5: u?.savedKey },
   };
   const page = fields[state.context];
   if (!page) return null;
@@ -250,11 +251,10 @@ export function rowCount(state: State): number {
   if (!snapshot) return 0;
   if (state.page === "config") return orderRows(state).length;
   if (state.page === "settings") return 2;
-  if (state.context === 4) return 5; // endpoint / key / kb / verify / remove
-  if (state.context === NITTER_TAB) return 4; // address / token / verify / remove
-  if (state.context === 5) return 7; // Artifact Hub / Tunnel / diagnose / config / restore
-  const provider = snapshot.providers[state.context];
-  if (!provider) return 0; // WeKnora/UseGPT contexts have no rows until P4
+  const context = contextDefinition(state.context);
+  if (context?.kind === "connection") return context.rows;
+  const provider = currentProvider(state);
+  if (!provider) return 0;
   return provider.id === "searxng" ? provider.instances.length : provider.keys.length;
 }
 
@@ -289,6 +289,16 @@ function withForm(state: State, form: FormState | null): State {
   return { ...state, form, mode: form ? "form" : "browse" };
 }
 
+function connectionData(state: State, event: Extract<Event, { type: "connData" }>): State {
+  const verifications = { ...state.connectionVerifications };
+  for (const id of ["weknora", "nitter"] as const) {
+    const before = state[id], after = event[id];
+    if (Boolean(before) !== Boolean(after) || event.errors?.includes(id) || before && after && (before.baseUrl !== after.baseUrl || before.source !== after.source
+      || before.hasLocal !== after.hasLocal || before.available !== after.available)) delete verifications[id];
+  }
+  return { ...state, weknora: event.weknora, nitter: event.nitter, usegpt: event.usegpt, connectionErrors: event.errors ?? [], connectionVerifications: verifications };
+}
+
 export function reduce(state: State, event: Event): { state: State; effects: Effect[] } {
   // ---- modal owns the keyboard while open; Cancel is row 0 (ADR 0024 item 4) ----
   if (state.modal) {
@@ -304,6 +314,12 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
       const picked = modal.items[modal.cursor] ?? modal.items[0]!;
       const closed: State = { ...state, modal: null };
       switch (modal.tag) {
+        case "setup-goal": {
+          const goal = SETUP_GOALS.find(item => item.id === picked.value);
+          if (!goal) return { state: closed, effects: [] };
+          const next = tabTo(closed, goal.context);
+          return { state: { ...next, region: isProviderContext(goal.context) ? "top" : "content", menuCursor: MENU_VALUES.indexOf(next.page === "config" ? "providers" : next.page) }, effects: [] };
+        }
         case "exit":
           return picked.value === "yes" ? { state: closed, effects: [{ type: "exit" }] } : { state: closed, effects: [] };
         case "remove-key": {
@@ -396,6 +412,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
     switch (event.type) {
       case "testBegin": case "testProgress": case "testResult": case "testEnd":
       case "serviceBusy": case "connData": case "usegptDiagnosis":
+      case "connectionVerifyStart": case "connectionVerifyResult":
       case "notice": case "data": case "language": case "tab": case "context":
       case "contextSet": case "move": case "pageSet": case "rowSet": case "statusClear":
         break; // handled by the main switch below
@@ -410,8 +427,9 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
   if (state.mode === "form" && state.form) {
     const form = state.form;
     switch (event.type) {
-      case "formType": return form.readonly ? { state, effects: [] } : { state: withForm(state, { ...form, draft: form.draft + event.text }), effects: [] };
-      case "formBackspace": return form.readonly ? { state, effects: [] } : { state: withForm(state, { ...form, draft: form.draft.slice(0, -1) }), effects: [] };
+      case "formType": case "formBackspace": case "formDelete": case "formMove":
+        return form.readonly || !form.typing ? { state, effects: [] }
+          : { state: withForm(state, { ...form, ...editForm(form, event, form.field === "secret") }), effects: [] };
       case "formEnter":
         if (form.readonly) return { state: withForm(rest(state), null), effects: [] };
         return form.typing
@@ -440,7 +458,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
         if (state.loading || state.testing) return { state, effects: [] };
         return { state: { ...state, status: "", statusWarn: false }, effects: [] };
       case "connData":
-        return { state: { ...state, weknora: event.weknora, nitter: event.nitter, usegpt: event.usegpt }, effects: [] };
+        return { state: connectionData(state, event), effects: [] };
       case "loadError":
         return { state: { ...state, loading: false, status: event.text, statusWarn: true }, effects: [] };
       case "notice":
@@ -489,7 +507,10 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
     }
     case "opDone": {
       // any attempted managed write invalidates session diagnostics conservatively (ADR 0017 semantics)
-      const cleared = { ...state, diagnostics: [] };
+      const connectionVerifications = { ...state.connectionVerifications };
+      if (event.kind.startsWith("nitter")) delete connectionVerifications.nitter;
+      if (event.kind.startsWith("wek")) delete connectionVerifications.weknora;
+      const cleared = { ...state, diagnostics: [], connectionVerifications };
       if (event.kind === "saveOrder") return { state: { ...cleared, orderDraft: null }, effects: [] };
       return { state: cleared, effects: [] };
     }
@@ -544,10 +565,10 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
 
 
     case "testIntent": {
-      if (state.context >= 4) return { state, effects: [] }; // the host never sends this event here
+      if (!isProviderContext(state.context)) return { state, effects: [] }; // connection pages use their own verification
       const provider = currentProvider(state);
       if (!provider) return notice(state, msg(state.lang, "noRows"), true);
-      const name = PROV_LABELS[provider.id] ?? provider.id;
+      const name = serviceLabel(provider.id);
       if (provider.id === "searxng") {
         if (!provider.instances.length) return notice(state, msg(state.lang, "searxngNoInst"), true);
         const modal: ModalState = { kind: "confirm", title: msg(state.lang, "testLive", { name }), note: msg(state.lang, "testLiveNote"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "test-live", context: { provider: provider.id } };
@@ -584,14 +605,25 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
     case "testEnd":
       return { state: { ...state, testing: null }, effects: [] };
 
+    case "connectionVerifyStart":
+      return { state: { ...state, status: "", statusWarn: false, connectionVerifications: { ...state.connectionVerifications, [event.connection]: { status: "running" } } }, effects: [] };
+    case "connectionVerifyResult":
+      return { state: { ...state, connectionVerifications: { ...state.connectionVerifications, [event.connection]: event.result } }, effects: [] };
     case "connData":
-      return { state: { ...state, weknora: event.weknora, nitter: event.nitter, usegpt: event.usegpt }, effects: [] };
+      return { state: connectionData(state, event), effects: [] };
     case "usegptDiagnosis": {
       const note = event.issues.length ? event.issues.join("\n") : msg(state.lang, "svcDiagClean");
       return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "usegptDiagTitle"), note, items: [{ value: "cancel", label: msg(state.lang, "keyBack") }], cursor: 0, tag: "usegpt-diagnose" } }, effects: [] };
     }
     case "serviceBusy":
       return { state: { ...state, svcBusy: event.on ? "op" : null, status: event.on ? msg(state.lang, "svcBusy") : state.status }, effects: [] };
+
+    case "goalIntent": {
+      if (state.loading || !state.snapshot) return { state, effects: [] };
+      if (dirtyOrder(state) && state.orderDraft) return notice(state, msg(state.lang, "goalDraftFirst"), true);
+      const items = [{ value: "cancel", label: msg(state.lang, "cancelDefault") }, ...SETUP_GOALS.map(goal => ({ value: goal.id, label: msg(state.lang, goal.label) }))];
+      return { state: { ...state, modal: { kind: "choose", title: msg(state.lang, "goalTitle"), note: msg(state.lang, "goalNote"), items, cursor: 0, tag: "setup-goal" } }, effects: [] };
+    }
 
     case "quitIntent":
       return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "exitConfirm"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "exit" } }, effects: [] };
@@ -608,7 +640,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
         if (provider.external) return notice(state, msg(state.lang, "instEnvGuarded"), true);
         return { state: withForm(state, { provider: "searxng", reference: null, draft: "", typing: true, intent: "instAdd", field: "url" }), effects: [] };
       }
-      if (state.context >= 4) {
+      if (!isProviderContext(state.context)) {
         const row = connectionRow(state);
         if (row?.kind !== "edit") return { state, effects: [] }; // the host never sends this event here
         return row.filled ? notice(state, msg(state.lang, "fieldSet"), true) : connectionEnter(state);
@@ -617,14 +649,14 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
       return { state: withForm(state, { provider: provider.id, reference: null, draft: "", typing: true, intent: "key", field: "secret" }), effects: [] };
     }
     case "keyEdit": {
-      if (state.context === 3) {
-        const provider = currentProvider(state)!;
-        const instance = provider.instances[state.row];
+      if (state.context === CONTEXT.searxng) {
+        const provider = currentProvider(state);
+        const instance = provider?.instances[state.row];
         if (!instance) return notice(state, msg(state.lang, "noRows"), true);
         if (instance.source === "environment") return notice(state, msg(state.lang, "instEnvGuarded"), true);
         return { state: withForm(state, { provider: "searxng", reference: instance.baseUrl, draft: "", typing: true, intent: "instEdit", field: "url", previous: instance.baseUrl }), effects: [] };
       }
-      if (state.context >= 4) return connectionEnter(state);
+      if (!isProviderContext(state.context)) return connectionEnter(state);
       const key = selectedKey(state);
       if (!key) return notice(state, msg(state.lang, "noRows"));
       const why = key.source === "environment" ? "envGuarded" : (key.sharedProviders?.length || key.sharedConnections?.length) ? "sharedGuarded"
@@ -640,16 +672,16 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
         if (!connection.hasLocal) return notice(state, msg(state.lang, "previewMissing"), true);
         return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "removeConfirm", { ref: connection.reference }), note: msg(state.lang, "connectionKeyRemoveConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: connection.provider === "weknora" ? "wek-key-remove" : connection.provider === "nitter" ? "nitter-key-remove" : "usegpt-key-remove" } }, effects: [] };
       }
-      if (state.context === 3) {
-        const provider = currentProvider(state)!;
-        const instance = provider.instances[state.row];
-        if (!instance) return notice(state, msg(state.lang, "noRows"), true);
+      if (state.context === CONTEXT.searxng) {
+        const provider = currentProvider(state);
+        const instance = provider?.instances[state.row];
+        if (!provider || !instance) return notice(state, msg(state.lang, "noRows"), true);
         if (instance.source === "environment") return notice(state, msg(state.lang, "instEnvGuarded"), true);
         const last = provider.instances.filter(i => i.source !== "environment").length === 1;
         const title = last ? msg(state.lang, "instRemoveLast") : msg(state.lang, "removeConfirm", { ref: instance.baseUrl });
         return { state: { ...state, modal: { kind: "confirm", title, items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "inst-remove", context: { reference: instance.baseUrl } } }, effects: [] };
       }
-      if (state.context >= 4) return { state, effects: [] }; // the host never sends this event here
+      if (!isProviderContext(state.context)) return { state, effects: [] };
       const key = selectedKey(state);
       if (!key) return notice(state, msg(state.lang, "noRows"));
       const provider = currentProvider(state)!;
@@ -657,8 +689,8 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
       return { state: { ...state, modal: { kind: "confirm", title, items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "remove-key", context: { provider: provider.id, reference: key!.reference } } }, effects: [] };
     }
     case "keyToggle": {
-      if (state.context === 3) return notice(state, msg(state.lang, "searxngNoToggle"), true);
-      if (state.context >= 4) return { state, effects: [] }; // the host never sends this event here
+      if (state.context === CONTEXT.searxng) return notice(state, msg(state.lang, "searxngNoToggle"), true);
+      if (!isProviderContext(state.context)) return { state, effects: [] };
       const key = selectedKey(state);
       if (!key) return notice(state, msg(state.lang, "noRows"));
       const provider = currentProvider(state);
@@ -693,7 +725,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
       const draft = orderRows(state);
       const adding = draft.filter(id => !saved.includes(id));
       if (adding.length) {
-        const title = msg(state.lang, "orderConsent", { names: adding.map(id => PROV_LABELS[id] ?? id).join(", ") });
+        const title = msg(state.lang, "orderConsent", { names: adding.map(id => serviceLabel(id)).join(", ") });
         return { state: { ...state, modal: { kind: "confirm", title, items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "order-save-consent" } }, effects: [] };
       }
       return { state, effects: [{ type: "op", op: { kind: "saveOrder", order: [...draft] } }] };
@@ -805,7 +837,7 @@ function connectionKeyIntent(provider: "weknora" | "nitter" | "usegpt"): FormSta
 
 /** True when the page's endpoint is managed outside Setup (environment or conflicting), so its rows cannot be changed here. */
 export function connectionLocked(state: State): boolean {
-  const c = state.context === 4 ? state.weknora : state.context === NITTER_TAB ? state.nitter : null;
+  const c = state.context === CONTEXT.weknora ? state.weknora : state.context === CONTEXT.nitter ? state.nitter : null;
   return Boolean(c && (c.status === "conflict" || c.source === "environment"));
 }
 
@@ -826,7 +858,7 @@ function connectionEnterRaw(state: State): { state: State; effects: Effect[] } {
     return { state: withForm(state, { provider: key.provider, reference: key.reference, draft: "", typing: false, intent: connectionKeyIntent(key.provider), field: "secret", readonly }),
       effects: [{ type: "formCurrent", provider: key.provider, reference: key.reference }] };
   }
-  if (state.context === 4) {
+  if (state.context === CONTEXT.weknora) {
     const wk = state.weknora;
     if (wk && (wk.status === "conflict" || wk.source === "environment")) {
       return notice(state, msg(state.lang, wk.status === "conflict" ? "wekConflictGuard" : "wekExternalGuard"), true);
@@ -841,7 +873,7 @@ function connectionEnterRaw(state: State): { state: State; effects: Effect[] } {
     }
     return { state, effects: [] };
   }
-  if (state.context === NITTER_TAB) {
+  if (state.context === CONTEXT.nitter) {
     const n = state.nitter;
     if (n && (n.status === "conflict" || n.source === "environment")) {
       return notice(state, msg(state.lang, n.status === "conflict" ? "nitterConflictGuard" : "nitterExternalGuard"), true);

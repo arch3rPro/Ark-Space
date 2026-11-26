@@ -165,6 +165,8 @@ Setup currently has six menu entries: Search, Social media, Knowledge, Tools, Se
 
 Build the checkout as described in [INSTALL.md](INSTALL.md#source-development), then run `node dist/cli/main.js setup` (or append `exa`, `tavily`, `firecrawl`, or `searxng`) without replacing your global installation. Existing credential preview, environment precedence, ownership guards, narrow per-instance CIDR consent, live-test consent, cancellation, and terminal restoration remain as specified in the setup contract.
 
+Current source also shares local readiness between Setup and `doctor`, excludes disabled/cooling credentials from scheduling readiness, and supports `node dist/cli/main.js doctor --service <id> --json` for any of the seven services. Connection-only installations can pass their own readiness check. These are local checks, not live validation; UseGPT additionally checks its local Hub/Tunnel processes. Esc cancels active connection verification or service-command waits, and interrupted service changes require a status recheck. These additions have not been published; see [installation and readiness](INSTALL.md#readiness-and-optional-live-tests). Empty standalone setup also offers a Cancel-default goal chooser (`g` reopens it); service pages explain capability coverage and the next step. Goal selection only navigates and does not configure or contact a service.
+
 Current limits:
 
 - Node.js 22.19.0 or newer and a local host with shell, network, and persistent user storage are required. UseGPT Artifact Hub storage uses unflagged `node:sqlite`.

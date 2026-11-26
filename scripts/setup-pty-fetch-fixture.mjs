@@ -1,6 +1,7 @@
 // ArkSpace MIT: adapted from this repository's synthetic setup qualification fixtures.
 // Owned subprocess only: no real services, credential logs, or listening sockets.
 import { appendFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import http from "node:http";
 import https from "node:https";
@@ -19,6 +20,23 @@ for (const module of [http, https]) for (const name of ["request", "get"]) modul
 net.connect = net.createConnection = tls.connect = dgram.createSocket = deny;
 net.Socket.prototype.connect = deny;
 for (const name of ["lookup", "resolve", "resolve4", "resolve6"]) { dns[name] = deny; dns.promises[name] = deny; }
+// Two fixed synthetic connection routes can stall until the owned request is aborted.
+// They never create sockets; every other HTTP request remains denied.
+http.request = (url, options) => {
+  const target = new URL(url);
+  const weknora = target.pathname === "/api/v1/auth/me" && options.headers["X-API-Key"] === first;
+  const nitter = target.pathname === "/api/v1/health" && options.headers.Authorization === `Bearer ${first}`;
+  if (target.origin !== "http://127.0.0.1:9" || (!weknora && !nitter)) return deny();
+  const label = weknora ? "WEK_VERIFY" : "NITTER_VERIFY";
+  const request = new EventEmitter();
+  let destroyed = false;
+  request.end = () => { appendFileSync(trace, `${label}:request\n`); };
+  request.destroy = () => {
+    if (!destroyed) { destroyed = true; appendFileSync(trace, `${label}:abort\n`); request.emit("close"); }
+    return request;
+  };
+  return request;
+};
 syncBuiltinESMExports();
 globalThis.fetch = async (url, init = {}) => {
   if (String(url) !== "https://api.exa.ai/search" || init.method !== "POST") return deny();

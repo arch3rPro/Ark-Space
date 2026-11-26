@@ -85,7 +85,7 @@ class Grid:
 
 
 class Session:
-    def __init__(self, entry, home, trace, rows=24, columns=80, language='en', service=None, kitty=False):
+    def __init__(self, entry, home, trace, rows=24, columns=80, language='en', service=None, kitty=False, extra_env=None):
         self.kitty = kitty
         self.kitty_answered = False
         self.master, self.slave = pty.openpty()
@@ -97,6 +97,7 @@ class Session:
             argv = ['setup'] + ([service] if service else []) + ['--lang', language]
             fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, columns, 0, 0))
             env = environment(home, trace)
+            env.update(extra_env or {})
             if kitty:
                 env['PI_PROGRAM_STATUS'] = '0'  # keep negotiation to the keyboard-protocol query only
             self.process = subprocess.Popen(command + argv,
@@ -213,6 +214,45 @@ def run(entry):
     with tempfile.TemporaryDirectory(prefix='arks-setup-pty-') as temporary:
         base = pathlib.Path(temporary)
         trace = base / 'attempts.txt'
+
+        # ---- empty standalone setup offers goals without configuring a service ----
+        home = base / 'goals'
+        prepare(entry, home, trace, 1)
+        (home / 'credentials.json').unlink()
+        before = fingerprint(home)
+        session = Session(entry, home, trace, columns=100)
+        try:
+            session.wait('What would you like to set up?')
+            check('empty standalone entry offers four outcome goals with Cancel selected', all(x in session.screen() for x in ['> Cancel', 'Web retrieval', 'Read X', 'WeKnora', 'UseGPT artifacts']))
+            session.send('\r')
+            session.wait('[SearXNG]')
+            check('default goal cancel writes nothing and sends no request', fingerprint(home) == before and trace.read_text() == '')
+            session.send('g\x1b[B\x1b[B\r')
+            session.wait('API token')
+            check('X goal routes to Nitter with capability and next-step guidance', 'Supports: X search' in session.screen() and 'Next: Select the endpoint' in session.screen())
+            session.send('g\x1b[B\x1b[B\x1b[B\r')
+            session.wait('default knowledge base')
+            check('knowledge goal routes to WeKnora managed retrieval guidance', 'knowledge-base list/detail' in session.screen())
+            session.send('g\x1b[B\x1b[B\x1b[B\x1b[B\r')
+            session.wait('Artifact Hub')
+            check('artifact goal explains required settings without starting services', 'task handoffs' in session.screen() and 'Set Tunnel ID and API key' in session.screen())
+            session.send('g\x1b[B\r')
+            session.wait('[SearXNG]')
+            session.send('\x1b[C')
+            check('web goal leaves provider choice on the strip', 'TAVILY_API_KEY' in session.screen() and 'site mapping/crawling' in session.screen())
+            check('all goal selections preserve files, enablement and order offline', fingerprint(home) == before and trace.read_text() == '')
+        finally:
+            session.finish([])
+
+        home = base / 'goals-deep-link'
+        prepare(entry, home, trace, 1)
+        (home / 'credentials.json').unlink()
+        session = Session(entry, home, trace, columns=100, service='weknora')
+        try:
+            session.wait('verify connection')
+            check('empty explicit deep link skips automatic goals', 'What would you like' not in session.screen() and 'API endpoint' in session.screen())
+        finally:
+            session.finish([])
 
         # ---- main English session: six contexts, keys, tests, instances, order, exit ----
         home = base / 'en'
@@ -501,7 +541,14 @@ def run(entry):
             session.send('\r\x13')
             session.wait('UseGPT configuration saved')
             check('valid tunnel id persists offline', json.loads((home / 'config.json').read_text())['connections']['usegpt']['tunnelId'] == 'tunnel_pty_00000001' and trace.read_text() == '')
-            session.send('\x1b[B\x1b[B')     # API key row
+            session.send('\x1b[B\r')       # Data directory row
+            session.wait('UseGPT data directory')
+            data_dir = str(home / 'My Files')
+            session.send(data_dir)
+            session.send('\r\x13')
+            session.wait('UseGPT configuration saved')
+            check('text field preserves spaces in the saved directory', json.loads((home / 'config.json').read_text())['connections']['usegpt']['dataDir'] == data_dir)
+            session.send('\x1b[B')           # API key row
             session.send('e')
             session.wait('UseGPT API key')
             session.send(KEY)                   # secret form opens mid-typing
@@ -587,6 +634,104 @@ def run(entry):
         finally:
             if session.process and session.process.poll() is None:
                 session.finish([KEY[:24]], revealed=True)
+
+        # ---- long provider list and real keyboard editing/modal navigation ----
+        home = base / 'interaction'
+        prepare(entry, home, trace, 2)
+        config = json.loads((home / 'config.json').read_text())
+        config['providers']['exa']['keyRefs'] = [f'env:EXA_KEY_{i:03}' for i in range(25)]
+        (home / 'config.json').write_text(json.dumps(config))
+        (home / 'credentials.json').write_text(json.dumps({'version': 1, 'values': {f'EXA_KEY_{i:03}': KEY for i in range(25)}}))
+        session = Session(entry, home, trace)
+        try:
+            session.wait('[Exa]')
+            session.send('\t')
+            session.send('\x1b[B' * 24)
+            session.wait('env:EXA_KEY_024')
+            check('last key in a long list scrolls into the visible terminal', '/25]' in session.screen() and 'env:EXA_KEY_024' in session.screen() and 'search priority' in session.screen())
+            # SGR mouse: first visible table row, global terminal row 4, column 30.
+            visible = re.search(r'\[(\d+)-\d+/25\]', session.screen())
+            check('viewport exposes a visible row range', visible is not None)
+            first_key = f"env:EXA_KEY_{int(visible.group(1)) - 1:03}"
+            session.send('\x1b[<0;30;4M')
+            session.send('\x1b[<0;30;4m')
+            session.send('e')
+            session.wait('Edit key')
+            check('mouse on a scrolled row edits the visible key', first_key in session.screen())
+            session.send('\x1b')
+            session.send('a')
+            session.wait('Add key')
+            edited_key = 'synthetic-edit-ABC'
+            session.send('synthetic-edit-AC')
+            session.send('\x1b[D')
+            session.send('B')
+            session.send('\x1b[H\x1b[3~')
+            session.send('s')
+            session.send('\x1b[F\x7f')
+            session.send('C')
+            session.send('\r\x13')
+            session.wait('key added:')
+            check('real entry supports insertion, Home/End, Delete and Backspace', edited_key in json.loads((home / 'credentials.json').read_text())['values'].values())
+            session.send('q')
+            session.wait('Exit ArkSpace Setup?')
+            session.send('\t')
+            check('Tab reaches affirmative modal item', '> Confirm' in session.screen())
+            session.send('\x1b[Z')
+            check('Shift+Tab returns to Cancel', '> Cancel' in session.screen())
+            session.send('\x1b[C')
+            check('Right reaches affirmative modal item', '> Confirm' in session.screen())
+            session.send('\x1b[D')
+            check('Left returns to Cancel', '> Cancel' in session.screen())
+            session.send('\r')
+            check('Enter on Cancel leaves setup running', session.proc.poll() is None and 'Exit ArkSpace Setup?' not in session.screen())
+            check('editing and navigation remain offline', trace.read_text() == '')
+        finally:
+            session.finish(['synthetic-edit-AC', 'synthetic-edit-ABC'])
+
+        # ---- one invalid connection must not hide the other service pages ----
+        home = base / 'connection-error'
+        prepare(entry, home, trace, 1)
+        session = Session(entry, home, trace, columns=100, service='weknora', extra_env={'WEKNORA_BASE_URL': 'https://fixture.invalid/api/v1'})
+        try:
+            session.wait('Invalid connection')
+            check('invalid external pair leaves its repair page visible', 'API endpoint' in session.screen() and 'verify connection' in session.screen())
+            session.send('\t')             # Knowledge content -> menu
+            session.send('\x1b[A\x1b[A')   # Knowledge -> Social media -> Search
+            session.send('\t\t')          # Search menu -> strip -> content
+            session.wait('env:EXA_API_KEY')
+            check('an invalid connection leaves provider readiness usable', 'locally ready (not probed)' in session.screen())
+            check('loading failed connection stays offline', trace.read_text() == '')
+        finally:
+            session.finish([])
+
+        # ---- cancellable connection requests restore the terminal and stop the owned transport ----
+        for service, row, label, variable, base_url in [
+                ('weknora', 3, 'WEK_VERIFY', 'ARKSPACE_WEKNORA_API_KEY', 'http://127.0.0.1:9/api/v1'),
+                ('nitter', 2, 'NITTER_VERIFY', 'ARKSPACE_NITTER_API_TOKEN', 'http://127.0.0.1:9')]:
+            home = base / ('cancel-' + service)
+            prepare(entry, home, trace, 1)
+            config = json.loads((home / 'config.json').read_text())
+            config.setdefault('connections', {})[service] = {'baseUrl': base_url, 'apiKeyRef': 'env:' + variable, **({'allowRanges': []} if service == 'weknora' else {})}
+            (home / 'config.json').write_text(json.dumps(config))
+            credentials = json.loads((home / 'credentials.json').read_text())
+            credentials['values'][variable] = KEY
+            (home / 'credentials.json').write_text(json.dumps(credentials))
+            session = Session(entry, home, trace, columns=100, service=service)
+            try:
+                session.wait('verify connection')
+                session.send('\x1b[B' * row)
+                session.send('\r\x1b[C\r')
+                session.until(lambda: label + ':request' in trace.read_text(), service + ' request started')
+                session.send('\x1b')
+                session.wait('Operation cancelled.')
+                check(service + ' Esc aborts the active request and leaves setup open', label + ':abort' in trace.read_text() and session.proc.poll() is None)
+                session.send('\r\x1b[C\r')
+                session.until(lambda: trace.read_text().count(label + ':request') == 2, service + ' second request started')
+                session.send('\x03')
+                session.until(lambda: session.proc.poll() is not None, service + ' exits after cancelling verify')
+                check(service + ' Ctrl-C aborts the owned transport before process exit', trace.read_text().count(label + ':abort') == 2 and 'DENIED' not in trace.read_text())
+            finally:
+                session.finish([])
 
         # ---- Chinese session at a small terminal: geometry holds and labels localize ----
         home = base / 'zh'

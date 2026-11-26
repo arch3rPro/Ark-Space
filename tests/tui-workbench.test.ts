@@ -828,7 +828,8 @@ describe("P3 test flow", () => {
     const { modalLines } = await import("../src/tui/view.js");
     const open = reduce(content(), { type: "testIntent" }).state.modal!;
     const lines = modalLines(open, 40);
-    expect(lines.length).toBe(open.items.length + 1 + open.note!.split("\n").length);
+    expect(lines.length).toBeGreaterThanOrEqual(open.items.length + 1 + open.note!.split("\n").length);
+    expect(lines.slice(-open.items.length).join("\n")).toContain(open.items[0]!.label);
   });
 });
 

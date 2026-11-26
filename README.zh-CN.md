@@ -166,6 +166,8 @@ Setup 当前有六个菜单项：Search、Social media、Knowledge、Tools、Set
 
 按照 [INSTALL.md](INSTALL.md#source-development) 构建当前源码，然后运行 `node dist/cli/main.js setup`（或附加 `exa`、`tavily`、`firecrawl`、`searxng`），无需替换全局安装。密钥预览、环境变量优先级、所有权保护、SearXNG 每实例窄 CIDR 授权、联网测试同意、取消与终端恢复等既有保障继续有效；真人易用性、真实服务和 Windows/macOS 终端仍未验收。
 
+当前源码还统一了 Setup 与 `doctor` 的本地就绪判断：停用或冷却中的凭据不计入可调度状态，并支持用 `node dist/cli/main.js doctor --service <id> --json` 检查七种服务中的任意一种。只配置独立连接也能通过对应检查。这些检查只提供本地证据，不代表联网验证成功；UseGPT 还会检查本地 Hub/Tunnel 进程。Esc 可取消正在进行的连接验证或服务命令等待；服务变更被中断后需要重新检查状态。这些新增行为尚未发布，见[安装与就绪检查](INSTALL.md#readiness-and-optional-live-tests)。空配置首次打开独立 setup 时，还会显示默认取消的目标选择（可按 `g` 重开）；服务页会说明能力覆盖和下一步。选择目标仅跳转页面，不会配置或访问服务。
+
 当前限制：
 
 - Node.js 22.19.0 或更高版本，以及具备 Shell、网络和持久用户存储的本地 Host 是必需的。UseGPT Artifact Hub 存储使用无需标志的 `node:sqlite`。

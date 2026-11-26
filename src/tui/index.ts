@@ -18,14 +18,14 @@ import { msg } from "./messages.js";
 import type { TuiLang } from "./messages.js";
 import { connectionRow, initialState, reduce, selectedConnectionKey, type Event, type Op, type State } from "./controller.js";
 import {
-  actionHits, actionLine, contentTitle, currentProvider, currentRowItems, keyBar, menuHitPage,
-  menuLines, modalLines, pageLines, stripHits, stripLine,
+  actionHits, actionLine, contentTitle, currentProvider, keyBar, menuHitPage,
+  menuLines, modalLines, pageViewport, stripHits, stripLine,
 } from "./view.js";
 import { getSetupSnapshot, getConnections, loadPreview } from "./data.js";
 import { runOp } from "./commands.js";
 import { verifyNitter } from "../capabilities/x-verify.js";
 import { executeWeknoraVerify } from "../capabilities/weknora-verify.js";
-import { startUseGptService, stopUseGptService, diagnoseUseGpt } from "../usegpt/services.js";
+import { startUseGptService, stopUseGptService, diagnoseUseGpt, UseGptServiceInterrupted } from "../usegpt/services.js";
 import { loadConfig } from "../config/store.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
 import { executeWebSearch } from "../capabilities/web-search.js";
@@ -34,6 +34,8 @@ import { createSearchProviderRegistry } from "../providers/registry.js";
 import { testSetupKeys, type SetupKeyTestResult } from "../cli/setup-key-tests.js";
 import type { FailureKind } from "../protocol/types.js";
 import type { DiagEntry, Effect } from "./controller.js";
+import { CONTEXT, contextForService } from "./contexts.js";
+import { shouldOfferGoals } from "./guidance.js";
 
 export interface SetupTuiOptions {
   paths: ArkSpacePaths;
@@ -51,15 +53,12 @@ const REASON_KEYS: Record<FailureKind, string> = {
   "invalid-response": "reasonInvalidResponse", config: "reasonConfig", unknown: "reasonUnknown",
 };
 const stamp = () => new Date().toTimeString().slice(0, 8);
-const printable = (data: string) => [...data].filter(ch => {
-  const cp = ch.codePointAt(0)!;
-  return cp >= 33 && cp !== 127; // secrets are token-like; spaces/controls refused at input
-}).join("");
+// Printable text is validated by the form editor; nonsecret paths may contain spaces.
 
 // Printable character across keyboard protocols: legacy raw byte, kitty CSI-u (flag 1),
 // modifyOtherKeys level 2. "" for anything that is not plain/shift text input.
 const printableChar = (data: string): string => {
-  if (data.length === 1) return data;
+  if (data && !/[\u0000-\u001f\u007f-\u009f]/u.test(data)) return data;
   const kitty = decodeKittyPrintable(data);
   if (kitty !== undefined) return kitty;
   const mok = /^\x1b\[27;(\d+);(\d+)~$/.exec(data);
@@ -67,24 +66,35 @@ const printableChar = (data: string): string => {
   return "";
 };
 
-const CONTEXT_BY_ID: Record<string, number> = { exa: 0, tavily: 1, firecrawl: 2, searxng: 3, weknora: 4, usegpt: 5, nitter: 7 };
-
 export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
-  let state: State = { ...initialState(options.language(), msg(options.language(), "loading"), options.provider ? CONTEXT_BY_ID[options.provider] ?? 0 : 0), credentialFile: options.paths.credentials };
+  if (options.signal?.aborted) return;
+  const context = options.provider ? contextForService(options.provider) ?? CONTEXT.exa : CONTEXT.exa;
+  let state: State = { ...initialState(options.language(), msg(options.language(), "loading"), context), credentialFile: options.paths.credentials };
   const terminal = new ProcessTerminal();
   const tui = new TuiAltScreen(terminal, false, undefined, { mouse: true });
   let modal: OverlayHandle | undefined;
   let closed = false;
   let exitResolve: (() => void) | undefined;
+  const exited = new Promise<void>(resolve => { exitResolve = resolve; });
+  const pending = new Set<Promise<void>>();
   let ioBusy = false; // serialise async reads/writes; keys during IO are dropped (local IO, sub-100ms)
   const registry = createSearchProviderRegistry();
   let testAbort: AbortController | undefined;
+  let serviceAbort: AbortController | undefined;
+
+  function launch(task: Promise<void>): void {
+    const owned = task.catch(() => {
+      if (!closed) dispatch({ type: "notice", text: msg(state.lang, "opFailed", { reason: msg(state.lang, "reasonUnknown") }), warn: true });
+    }).finally(() => pending.delete(owned));
+    pending.add(owned);
+  }
 
   // --- components read live `state`; the engine only asks them to render ---
   const strip: Component = {
     invalidate() {},
     render: (w) => [stripLine(state, w)],
     handleMouse: (e: TuiMouseEvent): TuiMouseEventResult | undefined => {
+      if (e.type === "press" && e.button === "left") return { handled: true };
       if (e.type !== "click") return undefined;
       for (const [a, b, i] of stripHits(state, e.width)) if (e.x >= a && e.x <= b) return (dispatch({ type: "contextSet", index: i }), { handled: true });
       return undefined;
@@ -94,6 +104,7 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     invalidate() {},
     render: (w) => menuLines(state, w),
     handleMouse: (e: TuiMouseEvent): TuiMouseEventResult | undefined => {
+      if (e.type === "press" && e.button === "left") return { handled: true };
       if (e.type !== "click") return undefined;
       const value = menuHitPage(state, e.y);
       if (value === null) return undefined;
@@ -104,17 +115,27 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
   };
   let lastInnerW = 1;
   let lastFrameH = 0;
+  let firstVisibleRow = 0;
+  let visibleRows = 0;
   const page: Component = {
     invalidate() {},
-    render: (w) => { lastInnerW = w; return pageLines(state, w); },
+    render: (w) => {
+      lastInnerW = w;
+      const viewport = pageViewport(state, w, Math.max(1, lastFrameH - 3));
+      firstVisibleRow = viewport.firstRow;
+      visibleRows = viewport.visibleRows;
+      return viewport.lines;
+    },
     handleMouse: (e: TuiMouseEvent): TuiMouseEventResult | undefined => {
-      if (e.type !== "click" || state.mode !== "browse") return undefined;
+      if (state.mode !== "browse") return undefined;
+      if (e.type === "press" && e.button === "left") return { handled: true };
+      if (e.type !== "click") return undefined;
       if (lastFrameH >= 4 && e.y === lastFrameH - 3) { // the pinned action row, in child-local coordinates
         for (const hit of actionHits(state, lastInnerW)) if (e.x >= hit.start && e.x <= hit.end) return fireButton(hit.event), { handled: true };
       }
       if (state.page === "providers" && state.region !== "menu") {
-        const items = currentRowItems(state);
-        if (e.y >= 1 && e.y <= items.length) return (dispatch({ type: "rowSet", row: e.y - 1 }), { handled: true });
+        if (e.y >= 1 && e.y <= visibleRows) dispatch({ type: "rowSet", row: firstVisibleRow + e.y - 1 });
+        return { handled: true };
       }
       if (e.y >= 1) dispatch({ type: "rowSet", row: e.y - 1 });
       return { handled: true };
@@ -130,6 +151,7 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
   let lastNotice = "";
 
   function render(): void {
+    if (closed) return;
     const rows = process.stdout.rows || 24; // winsize race can report 0/undefined at startup
     const height = Math.max(8, rows - 3);  // strip + body + single bottom row; keep constant or borders jump
     const left = new Framed(menu, () => msg(state.lang, "menuTitle"));
@@ -168,15 +190,17 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
   }
 
   function dispatch(event: Event): void {
+    if (closed) return;
     const result = reduce(state, event);
     state = result.state;
     for (const effect of result.effects) {
       if (effect.type === "exit") close();
-      else if (effect.type === "testRun") void runTest(effect);
-      else if (effect.type === "service") void runService(effect.action);
-      else if (effect.type === "formCurrent") void loadCurrent(effect.provider, effect.reference);
-      else void applyOp(effect.op);
+      else if (effect.type === "testRun") launch(runTest(effect));
+      else if (effect.type === "service") launch(runService(effect.action));
+      else if (effect.type === "formCurrent") launch(loadCurrent(effect.provider, effect.reference));
+      else launch(applyOp(effect.op));
     }
+    if (closed) return;
     render();
     syncModal();
     tui.requestRender(true);
@@ -186,7 +210,8 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     if (closed) return;
     closed = true;
     if (noticeTimer) clearTimeout(noticeTimer);
-    testAbort?.abort(); // never leave a live provider request after the terminal restores
+    testAbort?.abort();
+    serviceAbort?.abort();
     options.signal?.removeEventListener("abort", close);
     tui.stop(); // restores alt-screen, cursor, mouse, bracketed paste on every path
     exitResolve?.();
@@ -194,12 +219,14 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
   options.signal?.addEventListener("abort", close);
 
   async function refresh(): Promise<void> {
-    try {
-      const [snapshot, conn] = await Promise.all([getSetupSnapshot(options.paths, options.environment), getConnections(options.paths, options.environment)]);
-      dispatch({ type: "data", snapshot });
-      dispatch({ type: "connData", weknora: conn.weknora, nitter: conn.nitter, usegpt: conn.usegpt });
-    }
-    catch { dispatch({ type: "loadError", text: msg(state.lang, "dataError") }); }
+    if (closed) return;
+    const [snapshot, connections] = await Promise.allSettled([getSetupSnapshot(options.paths, options.environment), getConnections(options.paths, options.environment)]);
+    dispatch({ type: "data", snapshot: snapshot.status === "fulfilled" ? snapshot.value : { providers: [], providerOrder: [] } });
+    if (connections.status === "fulfilled") {
+      const conn = connections.value;
+      dispatch({ type: "connData", weknora: conn.weknora, nitter: conn.nitter, usegpt: conn.usegpt, errors: conn.errors });
+    } else dispatch({ type: "connData", weknora: null, nitter: null, usegpt: null, errors: ["weknora", "nitter", "usegpt"] });
+    if (snapshot.status === "rejected") dispatch({ type: "loadError", text: msg(state.lang, "dataError") });
   }
 
   async function applyOp(op: Op): Promise<void> {
@@ -257,20 +284,27 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
 
   /** Connection service actions run outside the op lane: busy fence + notice + refresh. */
   async function runService(action: Extract<Effect, { type: "service" }>["action"]): Promise<void> {
-    if (ioBusy) return;
+    if (ioBusy || closed) return;
+    const ac = new AbortController();
+    serviceAbort = ac;
     ioBusy = true;
     dispatch({ type: "serviceBusy", on: true });
+    const connection = action === "wekVerify" ? "weknora" : action === "nitterVerify" ? "nitter" : undefined;
+    if (connection) dispatch({ type: "connectionVerifyStart", connection });
     let detail = "";
     try {
       if (action === "wekVerify") {
-        const envelope = await executeWeknoraVerify({ protocolVersion: 1, capability: "weknora.connection.verify", input: { confirmed: true, timeoutMs: 5000 } }, options.paths, options.environment);
+        const envelope = await executeWeknoraVerify({ protocolVersion: 1, capability: "weknora.connection.verify", input: { confirmed: true, timeoutMs: 5000 } }, options.paths, options.environment, ac.signal);
+        ac.signal.throwIfAborted();
         detail = envelope.ok ? `2xx/${envelope.data.status}` : `${envelope.error.kind}${envelope.error.status ? `/${envelope.error.status}` : ""}`;
-        dispatch({ type: "notice", text: msg(state.lang, "wekVerifyResult", { res: msg(state.lang, envelope.ok ? "wekVerifyOk" : "wekVerifyBad"), detail: `: ${detail}` }), warn: !envelope.ok });
+        dispatch({ type: "connectionVerifyResult", connection: "weknora", result: { status: envelope.ok ? "success" : "failure", detail, checkedAt: Date.now() } });
       } else if (action === "nitterVerify") {
-        const result = await verifyNitter(options.paths, options.environment);
-        dispatch({ type: "notice", text: msg(state.lang, "nitterVerifyResult", { res: msg(state.lang, result.ok ? "wekVerifyOk" : "wekVerifyBad"), detail: `: ${result.detail}` }), warn: !result.ok });
+        const result = await verifyNitter(options.paths, options.environment, 5000, ac.signal);
+        ac.signal.throwIfAborted();
+        dispatch({ type: "connectionVerifyResult", connection: "nitter", result: { status: result.ok ? "success" : "failure", detail: result.detail, checkedAt: Date.now() } });
       } else if (action === "usegptDiagnose") {
-        const d = await diagnoseUseGpt(options.environment);
+        const d = await diagnoseUseGpt(options.environment, ac.signal);
+        ac.signal.throwIfAborted();
         detail = d.issues.length ? d.issues.join(", ") : "clean";
         const issueKeys: Record<string, string> = {
           configuration_incomplete: "usegptIssueConfig", configuration_unreadable: "usegptIssueConfigFile",
@@ -280,7 +314,8 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
       } else {
         const service = action === "usegptHubStart" || action === "usegptHubStop" ? "daemon" : "tunnel";
         const starting = action.endsWith("Start");
-        const d = await (starting ? startUseGptService : stopUseGptService)(service, options.environment);
+        const d = await (starting ? startUseGptService : stopUseGptService)(service, options.environment, ac.signal);
+        ac.signal.throwIfAborted();
         const running = service === "daemon" ? d.daemonRunning : d.tunnelRunning;
         const good = running === starting;
         detail = `${service === "daemon" ? "Artifact Hub" : "Tunnel"}: ${msg(state.lang, running ? "svcRunning" : "svcStopped")}`;
@@ -288,10 +323,19 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
         await refresh();
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "unexpected error";
-      const reason = message.startsWith("Setup:") ? message.slice(6).trim() : "(details suppressed)";
-      dispatch({ type: "notice", text: msg(state.lang, action.endsWith("Stop") ? "stopBad" : "startBad", { reason }), warn: true });
+      if (connection) {
+        dispatch({ type: "connectionVerifyResult", connection, result: { status: ac.signal.aborted ? "cancelled" : "failure", detail: ac.signal.aborted ? "cancelled" : "unknown", checkedAt: Date.now() } });
+      } else if (ac.signal.aborted || error instanceof UseGptServiceInterrupted) {
+        const mutation = action !== "usegptDiagnose";
+        dispatch({ type: "notice", text: msg(state.lang, mutation ? "serviceInterrupted" : "serviceCancelled"), warn: mutation });
+      } else {
+        const message = error instanceof Error ? error.message : "unexpected error";
+        const reason = message.startsWith("Setup:") ? message.slice(6).trim() : "(details suppressed)";
+        dispatch({ type: "notice", text: msg(state.lang, action.endsWith("Stop") ? "stopBad" : "startBad", { reason }), warn: true });
+      }
     } finally {
+      await refresh();
+      serviceAbort = undefined;
       ioBusy = false;
       dispatch({ type: "serviceBusy", on: false });
     }
@@ -399,8 +443,8 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     const ch = printableChar(data); // CSI-u / modifyOtherKeys printables decode to the plain character
 
     if (state.modal) {
-      if (matchesKey(data, Key.up)) dispatch({ type: "modalMove", delta: -1 });
-      else if (matchesKey(data, Key.down)) dispatch({ type: "modalMove", delta: 1 });
+      if (matchesKey(data, Key.up) || matchesKey(data, Key.left) || matchesKey(data, "shift+tab")) dispatch({ type: "modalMove", delta: -1 });
+      else if (matchesKey(data, Key.down) || matchesKey(data, Key.right) || matchesKey(data, "tab")) dispatch({ type: "modalMove", delta: 1 });
       else if (matchesKey(data, Key.enter)) dispatch({ type: "modalPick" });
       else if (matchesKey(data, Key.escape)) dispatch({ type: "escape" });
       else if (ch === "y" && state.modal.kind === "confirm" && state.modal.items[1]?.value === "yes") { state = { ...state, modal: { ...state.modal, cursor: 1 } }; dispatch({ type: "modalPick" }); }
@@ -415,12 +459,18 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
       else if (matchesKey(data, "ctrl+r")) dispatch({ type: "formReveal" });
       else if (matchesKey(data, Key.enter)) dispatch({ type: "formEnter" });
       else if (matchesKey(data, Key.backspace)) dispatch({ type: "formBackspace" });
-      else if (paste && state.form?.typing) dispatch({ type: "formType", text: printable(paste[1]!.trim()) });
-      else if (state.form?.typing && ch) dispatch({ type: "formType", text: printable(ch) });
+      else if (matchesKey(data, Key.delete)) dispatch({ type: "formDelete" });
+      else if (matchesKey(data, Key.left)) dispatch({ type: "formMove", direction: "left" });
+      else if (matchesKey(data, Key.right)) dispatch({ type: "formMove", direction: "right" });
+      else if (matchesKey(data, Key.home)) dispatch({ type: "formMove", direction: "home" });
+      else if (matchesKey(data, Key.end)) dispatch({ type: "formMove", direction: "end" });
+      else if (paste && state.form?.typing) dispatch({ type: "formType", text: paste[1]! });
+      else if (state.form?.typing && ch) dispatch({ type: "formType", text: ch });
       return { consume: true };
     }
 
-    if (ioBusy) return { consume: true }; // keys during in-flight IO: drop, never queue
+    if (serviceAbort && matchesKey(data, Key.escape)) { serviceAbort.abort(); return { consume: true }; }
+    if (ioBusy && !state.svcBusy) return { consume: true }; // ordinary file writes own the input lane
     if (state.testing && matchesKey(data, Key.escape)) { testAbort?.abort(); return { consume: true }; } // Esc stops the run, keeps partial rows
     const onConfig = state.region === "content" && state.page === "config";
     const onProviderList = state.region === "content" && state.page === "providers";
@@ -429,6 +479,7 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     // Browse keys are page-scoped: arrows move lists and switch context; every action
     // letter acts only on the list it is displayed above. No letter aliases.
     if (ch === "q") dispatch({ type: "quitIntent" });
+    else if (ch === "g") dispatch({ type: "goalIntent" });
     else if (matchesKey(data, "tab")) dispatch({ type: "tab", delta: 1 });
     else if (matchesKey(data, "shift+tab")) dispatch({ type: "tab", delta: -1 });
     else if (matchesKey(data, Key.up)) dispatch({ type: "move", delta: -1 });
@@ -449,8 +500,15 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     return { consume: true };
   });
 
-  render();
-  tui.start();
-  void refresh();
-  await new Promise<void>((resolve) => { exitResolve = resolve; });
+  try {
+    render();
+    tui.start();
+    if (options.signal?.aborted) close();
+    else launch((async () => {
+      await refresh();
+      if (!closed && !options.provider && shouldOfferGoals(state)) dispatch({ type: "goalIntent" });
+    })());
+    await exited;
+    await Promise.allSettled([...pending]);
+  } finally { close(); }
 }

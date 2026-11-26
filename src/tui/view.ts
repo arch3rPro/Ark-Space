@@ -3,19 +3,23 @@
  * padV (visibleWidth-aware); all glyphs obey the ADR 0024 ASCII rule.
  */
 import type { SetupInstanceSnapshot, SetupKeySnapshot, SetupProviderSnapshot } from "../config/manage.js";
-import { MENU_VALUES, connectionLocked, connectionRow, dirtyOrder, orderRows, pageTabs, selectedTab, selectedConnectionKey, type ModalState, type Page, type State } from "./controller.js";
+import { MENU_VALUES, connectionLocked, connectionRow, currentProvider as selectedProvider, dirtyOrder, orderRows, pageTabs, selectedTab, selectedConnectionKey, type ModalState, type Page, type State, type VerifiedConnection } from "./controller.js";
 import { msg } from "./messages.js";
 import { DIM, FG, SEL, c, padV } from "./components/style.js";
 import { truncateToWidth, visibleWidth } from "./port.js";
+import { graphemes } from "./form-input.js";
+import { connectionReadiness, providerReadiness, type ReadinessStatus } from "../diagnostics/readiness.js";
+import type { ConnectionId } from "../diagnostics/services.js";
 
-export const WEB_LABELS = ["Exa", "Tavily", "Firecrawl", "SearXNG"] as const;
+import { contextDefinition, serviceLabel } from "./contexts.js";
+import { serviceGuidance } from "./guidance.js";
 
 export function contextLabel(index: number): string {
-  return index < 4 ? WEB_LABELS[index]! : index === 4 ? "WeKnora" : index === 5 ? "UseGPT" : index === 7 ? "Nitter" : "Order";
+  return contextDefinition(index)?.label ?? "?";
 }
 
 export function currentProvider(state: State): SetupProviderSnapshot | null {
-  return state.snapshot?.providers[state.context] ?? null;
+  return selectedProvider(state);
 }
 
 export function currentRowItems(state: State): (SetupKeySnapshot | SetupInstanceSnapshot)[] {
@@ -138,17 +142,39 @@ export function menuHitPage(_state: State, y: number): string | null {
 }
 
 // ---------------- content pages ----------------
-export function pageLines(state: State, width: number): string[] {
+export function pageLines(state: State, width: number, range?: string): string[] {
   if (state.loading) return [" " + msg(state.lang, "loading")];
   if (state.mode === "form" && state.form) return formLines(state, width);
   switch (state.page) {
-    case "providers": return providerLines(state, width);
+    case "providers": return providerLines(state, width, range);
     case "knowledge": return weknoraLines(state, width);
     case "tools": return usegptLines(state, width);
     case "social": return nitterLines(state, width);
     case "config": return orderLines(state, width);
     case "settings": return languageLines(state, width);
   }
+}
+
+export interface PageViewport { lines: string[]; firstRow: number; visibleRows: number }
+
+/** Keep the selected provider row and its notes inside the panel's body budget. */
+export function pageViewport(state: State, width: number, height: number): PageViewport {
+  const lines = pageLines(state, width);
+  const items = currentRowItems(state);
+  if (state.loading || state.mode !== "browse" || state.page !== "providers" || !items.length || lines.length <= height) {
+    return { lines, firstRow: 0, visibleRows: items.length };
+  }
+  let tail = lines.slice(items.length + 1);
+  if (tail.length > height - 3) tail = tail.filter(line => line.trim().length > 0);
+  const tailBudget = Math.min(tail.length, Math.max(0, height - 3));
+  const capacity = Math.max(1, height - 1 - tailBudget);
+  const firstRow = Math.max(0, Math.min(state.row - Math.floor(capacity / 2), items.length - capacity));
+  const visibleRows = Math.min(capacity, items.length);
+  const header = pageLines(state, width, `[${firstRow + 1}-${firstRow + visibleRows}/${items.length}]`)[0]!;
+  return {
+    lines: [truncateToWidth(header, width), ...lines.slice(firstRow + 1, firstRow + 1 + visibleRows), ...tail.slice(0, tailBudget)],
+    firstRow, visibleRows,
+  };
 }
 
 export type ButtonDef = { key: string; label: string; event: string };
@@ -246,14 +272,14 @@ export function actionHits(state: State, width: number): { event: string; start:
   return hits;
 }
 
-function providerLines(state: State, width: number): string[] {
+function providerLines(state: State, width: number, range?: string): string[] {
   const provider = currentProvider(state);
-  if (!provider) return state.context === 4 ? weknoraLines(state, width) : usegptLines(state, width);
+  if (!provider) return [" " + msg(state.lang, "dataError")];
   if (provider.id === "searxng") {
     const urlWidth = Math.min(36, Math.max(18, Math.floor(width * 0.45)));
     const statusWidth = Math.min(14, Math.max(10, Math.floor(width * 0.2)));
     const detailWidth = Math.max(1, width - urlWidth - statusWidth);
-    const out = [DIM(padV(" " + truncateToWidth(msg(state.lang, "colUrl"), urlWidth), urlWidth) + padV(truncateToWidth(msg(state.lang, "colStatus"), statusWidth), statusWidth) + truncateToWidth(msg(state.lang, "colCidr"), detailWidth))];
+    const out = [DIM(padV(" " + truncateToWidth(range ?? msg(state.lang, "colUrl"), urlWidth), urlWidth) + padV(truncateToWidth(msg(state.lang, "colStatus"), statusWidth), statusWidth) + truncateToWidth(msg(state.lang, "colCidr"), detailWidth))];
     if (!provider.instances.length) out.push(DIM(" " + msg(state.lang, "noInstances")));
     provider.instances.forEach((instance, i) => {
       const icon: readonly [string, number] = instance.status === "disabled" ? ["-", 2] : instance.status === "cooldown" ? ["~", 33] : ["+", 2];
@@ -262,20 +288,25 @@ function providerLines(state: State, width: number): string[] {
       const line = padV(" " + truncateToWidth(instance.baseUrl, urlWidth - 1), urlWidth) + FG(icon[1], padV(truncateToWidth(`${icon[0]} ${text}`, statusWidth), statusWidth)) + truncateToWidth(detail, detailWidth);
       out.push(i === state.row && state.region === "content" ? SEL(padV(line, width)) : padV(line, width));
     });
-    return [...out, ...instanceNoteZone(state, provider, width), ...instanceAnomalyZone(state, provider, width), ...diagRows(state, "searxng")];
+    return [...out, ...instanceNoteZone(state, provider, width), ...instanceAnomalyZone(state, provider, width), ...guidanceLines(state, width), ...diagRows(state, "searxng")];
   }
   const referenceWidth = Math.min(34, Math.max(18, Math.floor(width * 0.4)));
   const statusWidth = Math.min(10, Math.max(8, Math.floor(width * 0.14)));
   const checkedWidth = Math.min(14, Math.max(10, Math.floor(width * 0.18)));
   const sourceWidth = Math.max(1, width - referenceWidth - statusWidth - checkedWidth);
-  const out = [DIM(padV(` ${msg(state.lang, "colKey")}`, referenceWidth) + padV(truncateToWidth(msg(state.lang, "colStatus"), statusWidth), statusWidth) + padV(truncateToWidth(msg(state.lang, "colChecked"), checkedWidth), checkedWidth) + truncateToWidth(msg(state.lang, "colSource"), sourceWidth))];
+  const out = [DIM(padV(` ${range ?? msg(state.lang, "colKey")}`, referenceWidth) + padV(truncateToWidth(msg(state.lang, "colStatus"), statusWidth), statusWidth) + padV(truncateToWidth(msg(state.lang, "colChecked"), checkedWidth), checkedWidth) + truncateToWidth(msg(state.lang, "colSource"), sourceWidth))];
   if (!provider.keys.length) out.push(DIM(" " + msg(state.lang, "noKeys")));
   provider.keys.forEach((key, i) => {
     const [icon, color] = keyIcon(key);
     const line = padV(" " + truncateToWidth(key.reference, referenceWidth - 1), referenceWidth) + FG(color, padV(truncateToWidth(`${icon} ${statusText(state, key)}`, statusWidth), statusWidth)) + padV(truncateToWidth(checkedText(state, key), checkedWidth), checkedWidth) + truncateToWidth(sourceText(state, key.source) + (key.source === "environment" && key.hasLocal ? " / " + msg(state.lang, "wekOverride") : ""), sourceWidth);
     out.push(i === state.row && state.region === "content" ? SEL(padV(line, width)) : padV(line, width));
   });
-  return [...out, ...noteZone(state, provider, width), ...anomalyZone(state, provider, width), ...diagRows(state, provider.id)];
+  return [...out, ...noteZone(state, provider, width), ...anomalyZone(state, provider, width), ...guidanceLines(state, width), ...diagRows(state, provider.id)];
+}
+
+function localStatus(state: State, status: ReadinessStatus): string {
+  const keys: Record<ReadinessStatus, string> = { ready: "readyLocal", disabled: "stDisabled", unavailable: "readyUnavailable", cooldown: "stCooldown", incomplete: "readyIncomplete", error: "connectionLoadError" };
+  return msg(state.lang, keys[status]!);
 }
 
 function priorityRow(state: State, provider: SetupProviderSnapshot): string {
@@ -291,6 +322,7 @@ function instanceNoteZone(state: State, provider: SetupProviderSnapshot, width: 
   const rows = [
     ...(instance ? [detailField(msg(state.lang, "fieldGrants"), instance.allowRanges.length ? instance.allowRanges.join(msg(state.lang, "listSep")) : msg(state.lang, "grantsNone"))] : []),
     priorityRow(state, provider),
+    detailField(msg(state.lang, "fieldReadiness"), localStatus(state, providerReadiness(provider).status)),
     ...(provider.enabled ? [] : [detailField(msg(state.lang, "fieldProvider"), msg(state.lang, "providerOffHint"))]),
   ];
   return ["", ...rows.map(row => padV(row, width)), DIM(padV(" " + msg(state.lang, "searxngNoteKeyless"), width))];
@@ -313,6 +345,7 @@ function noteZone(state: State, provider: SetupProviderSnapshot, width: number):
   const key = provider.keys[state.row];
   const rows: string[] = [];
   rows.push(priorityRow(state, provider));
+  rows.push(detailField(msg(state.lang, "fieldReadiness"), localStatus(state, providerReadiness(provider).status)));
   if (!provider.enabled) rows.push(detailField(msg(state.lang, "fieldProvider"), msg(state.lang, "providerOffHint")));
   if (key?.source === "environment" && key.hasLocal) rows.push(detailField(msg(state.lang, "fieldSource"), msg(state.lang, "envOverridesLocal")));
   const shared = key ? [...(key.sharedProviders ?? []), ...(key.sharedConnections ?? [])].join("/") : "";
@@ -340,9 +373,8 @@ function anomalyZone(state: State, provider: SetupProviderSnapshot, width: numbe
 function orderLines(state: State, width: number): string[] {
   const order = orderRows(state);
   const out = order.map((id, i) => {
-    const index = state.snapshot?.providers.findIndex(p => p.id === id) ?? -1;
-    const provider = index >= 0 ? state.snapshot?.providers[index] : undefined;
-    const line = padV(" " + truncateToWidth(`${i + 1}. ${WEB_LABELS[index] ?? id}`, 14), 16) + (provider?.enabled ? DIM(msg(state.lang, "stEnabled")) : DIM(msg(state.lang, "stDisabled")));
+    const provider = state.snapshot?.providers.find(provider => provider.id === id);
+    const line = padV(" " + truncateToWidth(`${i + 1}. ${serviceLabel(id)}`, 14), 16) + (provider?.enabled ? DIM(msg(state.lang, "stEnabled")) : DIM(msg(state.lang, "stDisabled")));
     return i === state.row && state.region === "content" ? SEL(padV(line, width)) : padV(line, width);
   });
   return out;
@@ -388,6 +420,24 @@ function formTitleKey(form: NonNullable<State["form"]>): string {
     : form.intent === "usegptKey" ? "usegptKeyFormTitle" : "wekKbFormTitle";
 }
 
+/** A horizontally scrolling field with a visible grapheme caret, masked before layout. */
+export function formInputLine(form: NonNullable<State["form"]>, width: number): string {
+  if (width <= 0) return "";
+  const parts = graphemes(form.draft).map(part => form.field === "secret" ? "*" : part);
+  if (!form.typing) return truncateToWidth(parts.join(""), width);
+  const caret = Math.max(0, Math.min(form.caret ?? parts.length, parts.length));
+  let start = caret;
+  let used = 1; // the caret itself
+  while (start > 0 && used + visibleWidth(parts[start - 1]!) <= width) used += visibleWidth(parts[--start]!);
+  let shown = parts.slice(start, caret).join("") + "|";
+  for (const part of parts.slice(caret)) {
+    if (used + visibleWidth(part) > width) break;
+    shown += part;
+    used += visibleWidth(part);
+  }
+  return shown;
+}
+
 function formLines(state: State, width: number): string[] {
   const form = state.form!;
   const secret = form.field === "secret";
@@ -397,40 +447,59 @@ function formLines(state: State, width: number): string[] {
   const labelKey = secret ? (token ? (replacing ? "fieldNewTokenLabel" : "fieldTokenLabel") : replacing ? "fieldNewSecretLabel" : "fieldSecretLabel")
     : form.field === "url" ? (endpoint ? (replacing ? "fieldNewEndpointLabel" : "fieldEndpointLabel") : replacing ? "fieldNewUrlLabel" : "fieldUrlLabel")
     : form.field === "cidr" ? "fieldCidrLabel" : (replacing ? "fieldNewValueLabel" : "fieldTextLabel");
-  const shown = secret ? "*".repeat(Math.min(form.draft.length, Math.max(0, width - 24))) : form.draft;
   // Current value and new value share one label column so their values line up.
   const currentLabel = msg(state.lang, endpoint ? "fieldCurrentEndpointLabel" : form.field === "url" ? "fieldCurrentUrlLabel" : "fieldCurrentLabel") + ":";
   const newLabel = msg(state.lang, labelKey) + ":";
   const col = Math.max(visibleWidth(currentLabel), visibleWidth(newLabel)) + 3;
   const row = (label: string, value: string) => padV(" " + label, col) + value;
-  const field = row(newLabel, `${shown}${form.typing ? "|" : ""}`);
+  const field = row(newLabel, formInputLine(form, Math.max(1, width - col)));
   const titleKey = formTitleKey(form);
   const titleRef = form.intent === "key" ? form.reference : form.intent.startsWith("cidr") ? form.pending?.url : null;
   const title = " " + msg(state.lang, titleKey) + (titleRef ? " / " + titleRef : "");
   // The stored value stays masked until Ctrl-R, and exists only while this form is open.
   const current = form.previous !== undefined ? [row(currentLabel, form.previous)] : (form.current?.sources ?? []).map(source =>
-    row(currentLabel, (form.revealed ? source.value : maskedPartial(source.value)) + DIM("  " + source.label + " · " + msg(state.lang, "chars", { n: [...source.value].length }))));
+    row(currentLabel, (form.revealed ? source.value : maskedPartial(source.value)) + DIM("  " + source.label + " / " + msg(state.lang, "chars", { n: graphemes(source.value).length }))));
   const out = form.readonly
     ? [title, "", ...(current.length ? current : [" " + msg(state.lang, "previewMissing")]), "", FG(33, " " + form.readonly)]
     : [
       title,
       "",
       ...(current.length ? [...current, ""] : []),
-      form.draft || !form.typing ? field : row(newLabel, "|"),
-      ...(secret ? [padV("", col) + DIM(msg(state.lang, "chars", { n: [...form.draft].length }))] : []),
+      field,
+      ...(secret ? [padV("", col) + DIM(msg(state.lang, "chars", { n: graphemes(form.draft).length }))] : []),
       "",
       ...(secret ? [DIM(" " + msg(state.lang, "keyStorageNote")), DIM(" " + (state.credentialFile ?? "credentials.json").replace(/[\u0000-\u001f\u007f-\u009f]/g, "?"))] : []),
     ];
   return out.map(line => padV(line, width));
 }
 
-/** Connection pages: label/value rows; Enter on a row triggers its action (contexts 4/5). */
+function verificationText(state: State, connection: VerifiedConnection, fallback: string): string {
+  const result = state.connectionVerifications?.[connection];
+  if (!result) return fallback;
+  if (result.status === "running") return msg(state.lang, "connectionVerifying");
+  if (result.status === "cancelled") return msg(state.lang, "serviceCancelled");
+  const time = result.checkedAt === undefined ? "" : new Date(result.checkedAt).toTimeString().slice(0, 8);
+  if (result.status === "success") return msg(state.lang, "connectionVerifySuccess", { time });
+  const code = /(?:^|\/)([1-5]\d\d)(?:\/|$)/.exec(result.detail ?? "")?.[1];
+  const reason = code === "401" ? "reasonAuth" : code === "403" ? "reasonPermission" : code === "429" ? "reasonRateLimit" : code && Number(code) >= 500 ? "reasonTransient"
+    : ({ config: "reasonConfig", configuration: "reasonConfig", network: "reasonNetwork", dns: "reasonNetwork", tls: "reasonNetwork", timeout: "connectionVerifyTimeout", "invalid-response": "reasonInvalidResponse", auth: "reasonAuth", permission: "reasonPermission" } as Record<string, string>)[result.detail?.split("/")[0] ?? ""] ?? "reasonUnknown";
+  return msg(state.lang, "connectionVerifyFailure", { reason: msg(state.lang, reason) }) + (code ? ` / HTTP ${code}` : "");
+}
+
+/** Connection feedback stays beside the action and in the same page's status area. */
 function connRows(state: State, width: number, rows: [string, string][], note: string): string[] {
   const out = rows.map((r, i) => {
     const line = " " + padV(r[0], 24) + r[1];
     return i === state.row && state.region === "content" ? SEL(padV(line, width)) : padV(line, width);
   });
-  out.push("", DIM(" " + note));
+  const id: ConnectionId = state.page === "knowledge" ? "weknora" : state.page === "social" ? "nitter" : "usegpt";
+  const local = connectionReadiness(id, { weknora: state.weknora, nitter: state.nitter, usegpt: state.usegpt, errors: state.connectionErrors ?? [] });
+  const verification = id === "usegpt" ? undefined : state.connectionVerifications?.[id];
+  const status = verification ? verification.status === "success" ? msg(state.lang, "connectionVerified") : verificationText(state, id as VerifiedConnection, "")
+    : id !== "usegpt" && local.ready ? msg(state.lang, "connectionConfigured") : localStatus(state, local.status);
+  out.push("", (verification?.status === "success" ? FG(32, " " + status) : verification?.status === "failure" ? FG(33, " " + status) : DIM(" " + status)));
+  if (local.status !== "error") out.push(DIM(" " + note));
+  out.push(...guidanceLines(state, width));
   return out;
 }
 
@@ -447,7 +516,7 @@ function weknoraLines(state: State, width: number): string[] {
     [msg(state.lang, "rowEndpoint"), wk?.baseUrl ? truncateToWidth(wk.baseUrl, Math.max(8, width - 20)) : msg(state.lang, "wekMissing")],
     [msg(state.lang, "rowKey"), keyText],
     [msg(state.lang, "rowKb"), wk?.defaultKnowledgeBaseId ?? msg(state.lang, "wekMissing")],
-    [msg(state.lang, "rowVerify"), msg(state.lang, "wekVerifyHint")],
+    [msg(state.lang, "rowVerify"), verificationText(state, "weknora", msg(state.lang, "wekVerifyHint"))],
     [msg(state.lang, "rowRemoveConn"), msg(state.lang, "wekRemoveHint")],
   ], note);
 }
@@ -464,7 +533,7 @@ function nitterLines(state: State, width: number): string[] {
   return connRows(state, width, [
     [msg(state.lang, "rowEndpoint"), n?.baseUrl ? truncateToWidth(n.baseUrl, Math.max(8, width - 20)) : msg(state.lang, "wekMissing")],
     [msg(state.lang, "rowNitterToken"), keyText],
-    [msg(state.lang, "rowVerify"), msg(state.lang, "nitterVerifyHint")],
+    [msg(state.lang, "rowVerify"), verificationText(state, "nitter", msg(state.lang, "nitterVerifyHint"))],
     [msg(state.lang, "rowRemoveConn"), msg(state.lang, "wekRemoveHint")],
   ], note);
 }
@@ -486,10 +555,33 @@ function usegptLines(state: State, width: number): string[] {
   ], note);
 }
 
+function wrapText(text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const line of text.split("\n")) {
+    let chunk = "";
+    for (const part of graphemes(line)) {
+      if (chunk && visibleWidth(chunk + part) > Math.max(1, width)) { lines.push(chunk); chunk = ""; }
+      chunk += part;
+    }
+    lines.push(chunk);
+  }
+  return lines;
+}
+
+function guidanceLines(state: State, width: number): string[] {
+  const guidance = serviceGuidance(state);
+  if (!guidance) return [];
+  const messages = [
+    msg(state.lang, "guideCapabilities", { text: msg(state.lang, guidance.capabilities!) }),
+    msg(state.lang, "guideNext", { text: msg(state.lang, guidance.next) }),
+  ];
+  return ["", ...messages.flatMap(text => wrapText(text, width - 1).map(line => DIM(padV(" " + line, width))))];
+}
+
 // ---------------- modal ----------------
 export function modalLines(modal: ModalState, width: number): string[] {
   const out: string[] = [];
-  if (modal.note) for (const line of modal.note.split("\n")) out.push(DIM(padV(" " + line, width)));
+  if (modal.note) out.push(...wrapText(modal.note, width - 1).map(line => DIM(padV(" " + line, width))));
   if (modal.note) out.push(padV("", width));
   modal.items.forEach((item, i) => {
     const line = (i === modal.cursor ? "> " : "  ") + item.label;
@@ -514,6 +606,8 @@ export function contentTitle(state: State): string {
 /** Global keys share the content frame's inner geometry and keys-only fallback; magenta keeps them visibly separate. */
 export function keyBar(state: State, width: number, offset = 0): string {
   const defs: { key: string; label: string }[] = [{ key: "Tab", label: msg(state.lang, "keyFocus") }];
+  if (state.mode === "browse" && !state.modal && !state.testing && !state.svcBusy && !state.loading) defs.push({ key: "g", label: msg(state.lang, "keyGoals") });
+  if (!state.modal && Object.values(state.connectionVerifications ?? {}).some(result => result?.status === "running")) defs.push({ key: "Esc", label: msg(state.lang, "keyCancelVerification") });
   if (state.modal) {
     defs.push({ key: "up/dn", label: msg(state.lang, "keyMove") }, { key: "Enter", label: msg(state.lang, "keyPick") });
     if (state.modal.kind === "confirm" && state.modal.items[1]?.value === "yes") defs.push({ key: "y/n", label: msg(state.lang, "keyQuickPick") });
