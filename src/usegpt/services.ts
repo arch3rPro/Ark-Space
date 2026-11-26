@@ -12,7 +12,8 @@ export async function configuredUseGptDataDir(environment: NodeJS.ProcessEnv = p
   return (await loadConfig(resolveArkSpacePaths(environment).config)).connections?.usegpt?.dataDir ?? defaultDaemonDataDir();
 }
 
-export async function diagnoseUseGpt(environment: NodeJS.ProcessEnv = process.env) {
+export async function diagnoseUseGpt(environment: NodeJS.ProcessEnv = process.env, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const paths = resolveArkSpacePaths(environment);
   let configured = false;
   let dataDir = defaultDaemonDataDir();
@@ -36,63 +37,72 @@ export async function diagnoseUseGpt(environment: NodeJS.ProcessEnv = process.en
   } catch { /* Missing state or an exited process means the local Tunnel is stopped. */ }
   if (!daemonRunning) issues.push("hub_stopped");
   if (!tunnelRunning) issues.push("tunnel_stopped");
+  signal?.throwIfAborted();
   return { ok: configured && daemonRunning && tunnelRunning, configured, configFile: paths.config, dataDir, daemonRunning, tunnelRunning, issues,
     next: configured ? "arks setup usegpt --start" : "arks setup usegpt", evidence: "Local configuration and processes only; verify ChatGPT connectivity by publishing a test artifact." };
 }
 
-/** Starts only missing services using the installed entry; opening setup alone never starts network activity. */
-export async function startUseGptService(service: "daemon" | "tunnel", environment: NodeJS.ProcessEnv = process.env) {
-  const before = await diagnoseUseGpt(environment);
-  if (!before.configured) throw new Error("UseGPT configuration is incomplete. Run arks setup usegpt first.");
+export class UseGptServiceInterrupted extends Error {
+  constructor(readonly reason: "cancelled" | "timeout", readonly outcomeUnknown: boolean) {
+    super(`UseGPT service command ${reason}; inspect local service status before retrying.`);
+    this.name = "UseGptServiceInterrupted";
+  }
+}
+
+/** Bound only the owned CLI child; interruption cannot roll back a daemon/tunnel side effect. */
+async function runServiceCommand(service: "daemon" | "tunnel", action: "start" | "stop", environment: NodeJS.ProcessEnv, signal?: AbortSignal) {
+  if (signal?.aborted) throw new UseGptServiceInterrupted("cancelled", false);
+  const before = await diagnoseUseGpt(environment, signal);
+  if (signal?.aborted) throw new UseGptServiceInterrupted("cancelled", false);
+  if (action === "start" && !before.configured) throw new Error("UseGPT configuration is incomplete. Run arks setup usegpt first.");
   const entry = process.argv[1];
   if (!entry) throw new Error("Cannot locate the arks entry point.");
   await new Promise<void>((done, reject) => {
-    const child = spawn(process.execPath, [resolve(entry), "usegpt", service, "start", "--data-dir", before.dataDir], { stdio: ["ignore", "pipe", "pipe"], env: environment, shell: false });
-    child.stdout.resume(); child.stderr.resume(); child.once("error", () => reject(new Error(`UseGPT ${service} could not start.`)));
-    child.once("close", code => code === 0 ? done() : reject(new Error(`UseGPT ${service} could not start.`)));
+    const child = spawn(process.execPath, [resolve(entry), "usegpt", service, action, "--data-dir", before.dataDir], { stdio: ["ignore", "pipe", "pipe"], env: environment, shell: false });
+    child.stdout?.resume(); child.stderr?.resume();
+    let settled = false;
+    let interruption: UseGptServiceInterrupted | undefined;
+    let cleanup: ReturnType<typeof setTimeout> | undefined;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer); clearTimeout(cleanup);
+      signal?.removeEventListener("abort", abort);
+      if (error) reject(error); else done();
+    };
+    const interrupt = (reason: "cancelled" | "timeout") => {
+      if (settled || interruption) return;
+      interruption = new UseGptServiceInterrupted(reason, true);
+      child.kill("SIGTERM");
+      if (!settled) cleanup = setTimeout(() => { child.kill("SIGKILL"); finish(interruption); }, 1000);
+    };
+    const abort = () => interrupt("cancelled");
+    const timer = setTimeout(() => interrupt("timeout"), 15_000);
+    child.once("error", () => finish(interruption ?? new Error(`UseGPT ${service} could not ${action}.`)));
+    child.once("close", code => finish(interruption ?? (code === 0 ? undefined : new Error(`UseGPT ${service} could not ${action}.`))));
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
   });
-  return diagnoseUseGpt(environment);
+  return diagnoseUseGpt(environment, signal);
 }
 
-export async function stopUseGptService(service: "daemon" | "tunnel", environment: NodeJS.ProcessEnv = process.env) {
-  const before = await diagnoseUseGpt(environment);
-  const entry = process.argv[1];
-  if (!entry) throw new Error("Cannot locate the arks entry point.");
-  await new Promise<void>((done, reject) => {
-    const child = spawn(process.execPath, [resolve(entry), "usegpt", service, "stop", "--data-dir", before.dataDir], { stdio: ["ignore", "pipe", "pipe"], env: environment, shell: false });
-    child.stdout.resume(); child.stderr.resume(); child.once("error", () => reject(new Error(`UseGPT ${service} could not stop.`)));
-    child.once("close", code => code === 0 ? done() : reject(new Error(`UseGPT ${service} could not stop.`)));
-  });
-  return diagnoseUseGpt(environment);
+/** Starts only the selected service; opening setup never starts network activity. */
+export async function startUseGptService(service: "daemon" | "tunnel", environment: NodeJS.ProcessEnv = process.env, signal?: AbortSignal) {
+  return runServiceCommand(service, "start", environment, signal);
 }
 
-export async function startUseGptServices(environment: NodeJS.ProcessEnv = process.env) {
-  const before = await diagnoseUseGpt(environment);
+export async function stopUseGptService(service: "daemon" | "tunnel", environment: NodeJS.ProcessEnv = process.env, signal?: AbortSignal) {
+  return runServiceCommand(service, "stop", environment, signal);
+}
+
+export async function startUseGptServices(environment: NodeJS.ProcessEnv = process.env, signal?: AbortSignal) {
+  const before = await diagnoseUseGpt(environment, signal);
   if (!before.configured) throw new Error("UseGPT configuration is incomplete. Run arks setup usegpt first.");
-  const entry = process.argv[1];
-  if (!entry) throw new Error("Cannot locate the arks entry point.");
-  for (const service of ["daemon", "tunnel"]) {
-    await new Promise<void>((done, reject) => {
-      const child = spawn(process.execPath, [resolve(entry), "usegpt", service, "start", "--data-dir", before.dataDir], { stdio: ["ignore", "pipe", "pipe"], env: environment, shell: false });
-      child.stdout.resume(); child.stderr.resume();
-      child.once("error", () => reject(new Error(`UseGPT ${service} could not start.`)));
-      child.once("close", code => code === 0 ? done() : reject(new Error(`UseGPT ${service} could not start. Run arks usegpt diagnose --json.`)));
-    });
-  }
-  return diagnoseUseGpt(environment);
+  for (const service of ["daemon", "tunnel"] as const) await startUseGptService(service, environment, signal);
+  return diagnoseUseGpt(environment, signal);
 }
 
-export async function stopUseGptServices(environment: NodeJS.ProcessEnv = process.env) {
-  const before = await diagnoseUseGpt(environment);
-  const entry = process.argv[1];
-  if (!entry) throw new Error("Cannot locate the arks entry point.");
-  for (const service of ["tunnel", "daemon"]) {
-    await new Promise<void>((done, reject) => {
-      const child = spawn(process.execPath, [resolve(entry), "usegpt", service, "stop", "--data-dir", before.dataDir], { stdio: ["ignore", "pipe", "pipe"], env: environment, shell: false });
-      child.stdout.resume(); child.stderr.resume();
-      child.once("error", () => reject(new Error(`UseGPT ${service} could not stop.`)));
-      child.once("close", code => code === 0 ? done() : reject(new Error(`UseGPT ${service} could not stop.`)));
-    });
-  }
-  return diagnoseUseGpt(environment);
+export async function stopUseGptServices(environment: NodeJS.ProcessEnv = process.env, signal?: AbortSignal) {
+  for (const service of ["tunnel", "daemon"] as const) await stopUseGptService(service, environment, signal);
+  return diagnoseUseGpt(environment, signal);
 }

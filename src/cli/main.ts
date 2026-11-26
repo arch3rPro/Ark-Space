@@ -44,8 +44,9 @@ import { runSetup } from "./setup.js";
 import { CliUpdateError, runCliUpdate } from "./update.js";
 import { VERSION } from "../version.js";
 import { buildDiagnosticPlan, renderDiagnostic } from "./diagnostics.js";
+import { inspectReadiness, SETUP_SERVICES, type SetupService } from "../diagnostics/readiness.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
-import { configuredUseGptDataDir, diagnoseUseGpt, startUseGptServices } from "../usegpt/services.js";
+import { configuredUseGptDataDir, diagnoseUseGpt, startUseGptServices, UseGptServiceInterrupted } from "../usegpt/services.js";
 import { resolveArkSpacePaths } from "../config/paths.js";
 import { defaultConfig, getProviderConfig, getSearxngConfig, isToolEnabled, type ArkSpaceConfig } from "../config/schema.js";
 import { addEnvironmentKey, addSearxngInstance, configureSearxng, loadConfig } from "../config/store.js";
@@ -154,9 +155,16 @@ program.command("setup").argument("[service]", "exa, tavily, firecrawl, searxng,
   .action(async (provider: string | undefined, options: { lang?: string; start?: boolean }) => {
     if (options.start) {
       if (provider !== "usegpt") throw new Error("--start requires setup usegpt.");
-      const result = await startUseGptServices(originalEnvironment);
-      process.stdout.write(`${JSON.stringify(result)}\n`);
-      if (!result.ok) process.exitCode = 1;
+      try {
+        const result = await startUseGptServices(originalEnvironment, operationController.signal);
+        process.stdout.write(`${JSON.stringify(result)}\n`);
+        if (!result.ok) process.exitCode = 1;
+      } catch (error) {
+        if (!(error instanceof UseGptServiceInterrupted) && !operationController.signal.aborted) throw error;
+        const status = error instanceof UseGptServiceInterrupted ? error.reason : "cancelled";
+        process.stdout.write(`${JSON.stringify({ ok: false, command: "setup.usegpt.start", status, possiblePartialChanges: error instanceof UseGptServiceInterrupted ? error.outcomeUnknown : true, message: "Service status may have changed; run arks usegpt diagnose before retrying." })}\n`);
+        process.exitCode = status === "cancelled" ? 130 : 1;
+      }
       return;
     }
     await runSetup(resolveArkSpacePaths(), {
@@ -210,29 +218,16 @@ keyCommand
 
 program
   .command("doctor")
+  .description("Check local service configuration and scheduling readiness without live requests")
   .option("--json", "Write JSON")
-  .action(async (options: { json?: boolean }) => {
-    const paths = resolveArkSpacePaths();
-    const checks: Array<{ name: string; ok: boolean; detail: string }> = [];
-    try {
-      const config = await loadConfig(paths.config);
-      checks.push({ name: "config", ok: true, detail: paths.config });
-      for (const provider of [...new Set([...config.providerOrder, ...PROVIDER_IDS.filter(id => getProviderConfig(config, id))])]) {
-        const entry = getProviderConfig(config, provider);
-        const available = entry?.keyRefs.filter((reference) => hasEnvironmentKey(reference)).length ?? 0;
-        checks.push({
-          name: `provider:${provider}`,
-          ok: Boolean(entry?.enabled && (provider === "searxng" || available > 0)),
-          detail: provider === "searxng" && entry ? `${getSearxngConfig(config)?.instances.length ?? 0} keyless instances configured (not probed)` : entry ? `${available}/${entry.keyRefs.length} referenced keys available` : "not configured",
-        });
-      }
-    } catch (error) {
-      checks.push({ name: "config", ok: false, detail: publicError(error).message });
-    }
-    const ok = checks.some((check) => check.name.startsWith("provider:") && check.ok);
-    if (options.json) process.stdout.write(`${JSON.stringify({ ok, checks }, null, 2)}\n`);
-    else for (const check of checks) process.stdout.write(`${check.ok ? "ok" : "not ready"}\t${check.name}\t${check.detail}\n`);
-    if (!ok) process.exitCode = 1;
+  .option("--service <service>", "Check exa, tavily, firecrawl, searxng, weknora, nitter or usegpt")
+  .action(async (options: { json?: boolean; service?: string }) => {
+    const valid = options.service === undefined || (SETUP_SERVICES as readonly string[]).includes(options.service);
+    const result = valid ? await inspectReadiness(resolveArkSpacePaths(originalEnvironment), originalEnvironment, options.service as SetupService | undefined)
+      : { ok: false, checks: [{ name: "service", ok: false, detail: `Unsupported service; choose ${SETUP_SERVICES.join(", ")}.`, evidence: "local" }] };
+    if (options.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    else for (const check of result.checks) process.stdout.write(`${check.ok ? "ok" : "not ready"}\t${check.name}\t${check.detail}\n`);
+    if (!result.ok) process.exitCode = 1;
   });
 
 const codeCommand = program.command("code").description("Code retrieval capabilities");
@@ -894,8 +889,8 @@ webCommand
   });
 
 try {
-  // Update never reads local config/credentials; setup and invoke own their bootstrap.
-  if (!isUpdateInvocation && process.argv[2] !== "setup" && process.argv[2] !== "invoke" && process.argv[2] !== "usegpt" && process.argv[2] !== "mcp") {
+  // Doctor, setup and invoke own their bootstrap so invalid local files remain diagnosable.
+  if (!isUpdateInvocation && process.argv[2] !== "doctor" && process.argv[2] !== "setup" && process.argv[2] !== "invoke" && process.argv[2] !== "usegpt" && process.argv[2] !== "mcp") {
     const paths = resolveArkSpacePaths();
     const environment = await loadCredentialEnvironment(paths.credentials);
     for (const [name, value] of Object.entries(environment)) {
