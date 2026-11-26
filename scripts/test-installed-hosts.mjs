@@ -13,8 +13,8 @@ try {
   requireCommand("codex", ["--version"]);
   run(process.execPath, ["--version"]);
   run(npmCommand(), ["run", "build"]);
-  const pack = JSON.parse(run(npmCommand(), ["pack", "--json", "--pack-destination", temporary]));
-  const tarball = join(temporary, pack[0].filename);
+  const pack = firstPackReport(JSON.parse(run(npmCommand(), ["pack", "--json", "--pack-destination", temporary])));
+  const tarball = join(temporary, pack.filename);
   const prefix = join(temporary, "install");
   run(npmCommand(), ["install", "--ignore-scripts", "--prefix", prefix, tarball]);
   const executable = process.platform === "win32" ? join(prefix, "node_modules", ".bin", "arks.cmd") : join(prefix, "node_modules", ".bin", "arks");
@@ -112,6 +112,12 @@ function run(command, args, extraEnvironment = {}) {
 function requireCommand(command, args) { run(command, args); }
 function mergedEnv(extra) { return { ...process.env, PATH: `${process.env.PATH ?? ""}${delimiter}${join(temporary, "install", "node_modules", ".bin")}`, ...extra }; }
 function npmCommand() { return process.platform === "win32" ? "npm.cmd" : "npm"; }
+// npm 11 emits an array of pack reports; npm 12 emits one report keyed by package name.
+function firstPackReport(parsed) {
+  const reports = Array.isArray(parsed) ? parsed : Object.values(parsed);
+  if (reports.length !== 1) throw new Error("npm pack did not return exactly one report.");
+  return reports[0];
+}
 function send(child, message) { child.stdin.write(`${JSON.stringify(message)}\n`); }
 async function parseJsonFile(path) {
   try { return JSON.parse(await readFile(path, "utf8")); }

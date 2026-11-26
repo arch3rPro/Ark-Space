@@ -229,7 +229,9 @@ describe("manual CLI updates through the built entry", () => {
       encoding: "utf8", timeout: 20000,
     });
     expect(pack.status, pack.stderr).toBe(0);
-    const report = JSON.parse(pack.stdout) as Array<{ filename: string }>;
+    // npm 11 emits an array of reports; npm 12 emits one report keyed by package name.
+    const parsed = JSON.parse(pack.stdout) as Array<{ filename: string }> | Record<string, { filename: string }>;
+    const report = Array.isArray(parsed) ? parsed : Object.values(parsed);
     const archive = join(destination, report[0]!.filename);
     const extract = spawnSync("tar", ["-xf", archive, "-C", scenario.root, "--strip-components=1"], { encoding: "utf8", timeout: 10000 });
     expect(extract.status, extract.stderr).toBe(0);

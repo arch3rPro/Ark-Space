@@ -85,8 +85,10 @@ async function qualify() {
     const npm = ["--offline", "--ignore-scripts", "--no-audit", "--no-fund"];
     async function pack(directory) {
       const result = parse(await run("npm", ["pack", directory, "--json", "--pack-destination", packDirectory, ...npm]), "npm pack report");
-      if (!Array.isArray(result) || result.length !== 1 || typeof result[0]?.filename !== "string") throw new Error("Invalid npm pack report.");
-      return join(packDirectory, result[0].filename);
+      // npm 11 emits an array of reports; npm 12 emits one report keyed by package name.
+      const reports = Array.isArray(result) ? result : Object.values(result);
+      if (reports.length !== 1 || typeof reports[0]?.filename !== "string") throw new Error("Invalid npm pack report.");
+      return join(packDirectory, reports[0].filename);
     }
     const artifact = await pack(root);
     // Supply every already-installed runtime dependency as a local tarball. npm

@@ -24,9 +24,17 @@ const reviewedDeniedScripts = ["esbuild@0.28.2", "fsevents@2.3.3"];
 if (JSON.stringify(lifecyclePackages.sort()) !== JSON.stringify(reviewedDeniedScripts.sort())) failures.push(`Lockfile lifecycle-script set changed: ${lifecyclePackages.join(", ") || "none"}. Review it before updating the deny list.`);
 for (const [path, entry] of Object.entries(lock.packages)) if (entry.hasInstallScript && entry.dev !== true) failures.push(`Runtime dependency ${path} has an install script.`);
 
+// npm 11 emits an array of reports; npm 12 emits one report keyed by package name.
+function firstPackReport(json) {
+  const parsed = JSON.parse(json);
+  if (Array.isArray(parsed)) return parsed[0];
+  const reports = Object.values(parsed);
+  return reports.length === 1 ? reports[0] : undefined;
+}
+
 let report;
 try {
-  report = JSON.parse(execFileSync(npmCommand(), ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: root, encoding: "utf8" }))[0];
+  report = firstPackReport(execFileSync(npmCommand(), ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: root, encoding: "utf8" }));
 } catch (error) {
   failures.push(`npm pack dry run failed: ${error instanceof Error ? error.message : String(error)}`);
 }
