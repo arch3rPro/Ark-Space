@@ -41,7 +41,7 @@ Do not create host-specific copies of the same Skill body.
 
 ## Validation
 
-Use the scripts defined in `package.json` after the implementation scaffold exists. Until then, verify Markdown links and consistency between `README.md` and `README.zh-CN.md`.
+Choose checks by the affected behavior using [AGENTS.md — Test Scope](AGENTS.md#test-scope). Local or small-scope changes must use explicitly filtered related tests and applicable targeted checks; do not run unfiltered `npm test` or `npm run check` as a routine final step. Full regression is reserved for an explicit request, release qualification, or a demonstrated cross-cutting impact that bounded checks cannot cover. Documentation-only changes need link, example and English/Chinese README consistency checks; runtime tests are unnecessary for prose-only edits.
 
 ## Plugin Development
 
