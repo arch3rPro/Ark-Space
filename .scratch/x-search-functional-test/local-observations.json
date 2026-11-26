@@ -1,0 +1,15 @@
+{
+  "scope": "local schema inspection only; no real request sent for invalid dates",
+  "observations": [
+    {
+      "input": { "query": "pi", "since": "2026-02-31" },
+      "acceptedLocally": true,
+      "finding": "Date validation checks string format but not calendar validity."
+    },
+    {
+      "input": { "query": "pi", "since": "2026-12-01", "until": "2026-01-01" },
+      "acceptedLocally": true,
+      "finding": "The local request schema does not enforce date-range order."
+    }
+  ]
+}

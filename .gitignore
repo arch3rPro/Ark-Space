@@ -38,3 +38,6 @@ tmp/
 .worktrees/
 reference/
 docs/superpowers/
+
+# Local live-search payloads and instance-issued pagination cursors
+/.scratch/x-search-functional-test/live/

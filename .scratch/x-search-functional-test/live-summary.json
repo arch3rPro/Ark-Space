@@ -1,0 +1,728 @@
+{
+  "startedAt": "2026-11-26T03:46:46.389Z",
+  "requestBudget": 17,
+  "liveCalls": 17,
+  "cases": [
+    {
+      "name": "latest-keywords",
+      "ok": true,
+      "durationMs": 1531,
+      "count": 0,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 0,
+        "author": 0,
+        "createdAt": 0,
+        "stats": 0,
+        "media": 0,
+        "quote": 0,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [],
+      "samples": []
+    },
+    {
+      "name": "mode-top",
+      "ok": true,
+      "durationMs": 1815,
+      "count": 20,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 10,
+        "quote": 7,
+        "card": 2,
+        "poll": 1,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [
+        "badlogicgames"
+      ],
+      "samples": [
+        {
+          "id": "2108695410260824071",
+          "url": "https://x.com/badlogicgames/status/2108695410260824071",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-09T23:05:38Z"
+        },
+        {
+          "id": "2107908930253054442",
+          "url": "https://x.com/badlogicgames/status/2107908930253054442",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-07T19:00:26Z"
+        },
+        {
+          "id": "2106093146296008857",
+          "url": "https://x.com/badlogicgames/status/2106093146296008857",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-02T18:45:10Z"
+        }
+      ],
+      "authorMismatches": []
+    },
+    {
+      "name": "mode-media",
+      "ok": true,
+      "durationMs": 1655,
+      "count": 0,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 0,
+        "author": 0,
+        "createdAt": 0,
+        "stats": 0,
+        "media": 0,
+        "quote": 0,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [],
+      "samples": [],
+      "authorMismatches": [],
+      "mediaModeMismatches": []
+    },
+    {
+      "name": "filter-media",
+      "ok": true,
+      "durationMs": 1811,
+      "count": 20,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 19,
+        "quote": 7,
+        "card": 1,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 4
+      },
+      "authors": [
+        "badlogicgames"
+      ],
+      "samples": [
+        {
+          "id": "2122285153871696290",
+          "url": "https://x.com/badlogicgames/status/2122285153871696290",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-16T11:06:25Z"
+        },
+        {
+          "id": "2120961057892266192",
+          "url": "https://x.com/badlogicgames/status/2120961057892266192",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-12T19:24:56Z"
+        },
+        {
+          "id": "2120958455062397361",
+          "url": "https://x.com/badlogicgames/status/2120958455062397361",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-12T19:14:35Z"
+        }
+      ],
+      "authorMismatches": [],
+      "filterMismatches": [
+        "2122285153871696290"
+      ]
+    },
+    {
+      "name": "filter-images",
+      "ok": true,
+      "durationMs": 2018,
+      "count": 20,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 19,
+        "quote": 6,
+        "card": 1,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 5
+      },
+      "authors": [
+        "badlogicgames"
+      ],
+      "samples": [
+        {
+          "id": "2122285153871696290",
+          "url": "https://x.com/badlogicgames/status/2122285153871696290",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-16T11:06:25Z"
+        },
+        {
+          "id": "2120961057892266192",
+          "url": "https://x.com/badlogicgames/status/2120961057892266192",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-12T19:24:56Z"
+        },
+        {
+          "id": "2120958455062397361",
+          "url": "https://x.com/badlogicgames/status/2120958455062397361",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-12T19:14:35Z"
+        }
+      ],
+      "authorMismatches": [],
+      "filterMismatches": [
+        "2122285153871696290"
+      ]
+    },
+    {
+      "name": "filter-videos",
+      "ok": true,
+      "durationMs": 1609,
+      "count": 20,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 20,
+        "quote": 11,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 1
+      },
+      "authors": [
+        "badlogicgames"
+      ],
+      "samples": [
+        {
+          "id": "2109408108896563242",
+          "url": "https://x.com/badlogicgames/status/2109408108896563242",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-11T22:17:38Z"
+        },
+        {
+          "id": "2107121062655774922",
+          "url": "https://x.com/badlogicgames/status/2107121062655774922",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-05T14:49:44Z"
+        },
+        {
+          "id": "2106855108680024232",
+          "url": "https://x.com/badlogicgames/status/2106855108680024232",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-04T21:12:56Z"
+        }
+      ],
+      "authorMismatches": [],
+      "filterMismatches": []
+    },
+    {
+      "name": "filter-links",
+      "ok": true,
+      "durationMs": 2709,
+      "count": 20,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 2,
+        "quote": 2,
+        "card": 14,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 13
+      },
+      "authors": [
+        "badlogicgames"
+      ],
+      "samples": [
+        {
+          "id": "2122285153871696290",
+          "url": "https://x.com/badlogicgames/status/2122285153871696290",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-16T11:06:25Z"
+        },
+        {
+          "id": "2119046640103301146",
+          "url": "https://x.com/badlogicgames/status/2119046640103301146",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-07T12:37:43Z"
+        },
+        {
+          "id": "2117375763980697893",
+          "url": "https://x.com/badlogicgames/status/2117375763980697893",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-02T21:58:15Z"
+        }
+      ],
+      "authorMismatches": [],
+      "filterMismatches": []
+    },
+    {
+      "name": "filter-news",
+      "ok": true,
+      "durationMs": 1299,
+      "count": 0,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 0,
+        "author": 0,
+        "createdAt": 0,
+        "stats": 0,
+        "media": 0,
+        "quote": 0,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [],
+      "samples": [],
+      "authorMismatches": []
+    },
+    {
+      "name": "filter-quote",
+      "ok": true,
+      "durationMs": 1065,
+      "count": 0,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 0,
+        "author": 0,
+        "createdAt": 0,
+        "stats": 0,
+        "media": 0,
+        "quote": 0,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [],
+      "samples": [],
+      "authorMismatches": [],
+      "filterMismatches": []
+    },
+    {
+      "name": "filter-mentions",
+      "ok": true,
+      "durationMs": 2796,
+      "count": 20,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 3,
+        "quote": 1,
+        "card": 3,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 17
+      },
+      "authors": [
+        "badlogicgames"
+      ],
+      "samples": [
+        {
+          "id": "2123923329035665496",
+          "url": "https://x.com/badlogicgames/status/2123923329035665496",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-20T23:35:56Z"
+        },
+        {
+          "id": "2123788230617149455",
+          "url": "https://x.com/badlogicgames/status/2123788230617149455",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-20T14:39:06Z"
+        },
+        {
+          "id": "2122285153871696290",
+          "url": "https://x.com/badlogicgames/status/2122285153871696290",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-16T11:06:25Z"
+        }
+      ],
+      "authorMismatches": [],
+      "filterMismatches": []
+    },
+    {
+      "name": "filter-replies",
+      "ok": true,
+      "durationMs": 1186,
+      "count": 0,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 0,
+        "author": 0,
+        "createdAt": 0,
+        "stats": 0,
+        "media": 0,
+        "quote": 0,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [],
+      "samples": [],
+      "authorMismatches": [],
+      "filterMismatches": []
+    },
+    {
+      "name": "authors-no-retweets-max-limit",
+      "ok": true,
+      "durationMs": 1135,
+      "count": 0,
+      "requestedLimit": 50,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 0,
+        "author": 0,
+        "createdAt": 0,
+        "stats": 0,
+        "media": 0,
+        "quote": 0,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [],
+      "samples": [],
+      "authorMismatches": [],
+      "unexpectedRetweets": []
+    },
+    {
+      "name": "authors-with-retweets-max-limit",
+      "ok": true,
+      "durationMs": 3235,
+      "count": 40,
+      "requestedLimit": 50,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 40,
+        "author": 40,
+        "createdAt": 40,
+        "stats": 40,
+        "media": 6,
+        "quote": 7,
+        "card": 6,
+        "poll": 0,
+        "retweetedBy": 4,
+        "replyingTo": 22
+      },
+      "authors": [
+        "mitchellh",
+        "NextTokenShow",
+        "badlogicgames",
+        "pidotdev",
+        "dillon_mulroy",
+        "dsp_"
+      ],
+      "samples": [
+        {
+          "id": "2125713695233970521",
+          "url": "https://x.com/mitchellh/status/2125713695233970521",
+          "author": "mitchellh",
+          "createdAt": "2026-11-25T22:10:13Z"
+        },
+        {
+          "id": "2125725737504366873",
+          "url": "https://x.com/NextTokenShow/status/2125725737504366873",
+          "author": "NextTokenShow",
+          "createdAt": "2026-11-25T22:58:04Z"
+        },
+        {
+          "id": "2125670646453883007",
+          "url": "https://x.com/badlogicgames/status/2125670646453883007",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-25T19:19:09Z"
+        }
+      ],
+      "authorMismatches": []
+    },
+    {
+      "name": "dates-likes-min-limit",
+      "ok": true,
+      "durationMs": 1726,
+      "count": 20,
+      "requestedLimit": 1,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 9,
+        "quote": 11,
+        "card": 2,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [
+        "badlogicgames"
+      ],
+      "samples": [
+        {
+          "id": "2122285153871696290",
+          "url": "https://x.com/badlogicgames/status/2122285153871696290",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-16T11:06:25Z"
+        },
+        {
+          "id": "2121695864745841116",
+          "url": "https://x.com/badlogicgames/status/2121695864745841116",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-14T20:04:48Z"
+        },
+        {
+          "id": "2120961057892266192",
+          "url": "https://x.com/badlogicgames/status/2120961057892266192",
+          "author": "badlogicgames",
+          "createdAt": "2026-11-12T19:24:56Z"
+        }
+      ],
+      "authorMismatches": [],
+      "likesBelowMinimum": [],
+      "unreportedLikeCounts": 0,
+      "dateMismatches": []
+    },
+    {
+      "name": "unicode-query",
+      "ok": true,
+      "durationMs": 1817,
+      "count": 20,
+      "requestedLimit": 5,
+      "exceedsRequestedLimit": true,
+      "hasMore": true,
+      "hasCursor": true,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 20,
+        "author": 20,
+        "createdAt": 20,
+        "stats": 20,
+        "media": 4,
+        "quote": 5,
+        "card": 5,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [
+        "xiangyuli",
+        "meow2149",
+        "Tang11en",
+        "xxxdemo9",
+        "lenlen858",
+        "balance0014",
+        "OLDPANN",
+        "Tanp9jo",
+        "JyoWUCHmoaXyGV3",
+        "willwang_xx",
+        "kelvin2070156",
+        "jexchan",
+        "RL_landing",
+        "Dankie",
+        "leonliuzx",
+        "xulijian1994",
+        "xqliu",
+        "xianjun88"
+      ],
+      "samples": [
+        {
+          "id": "2125773302862143640",
+          "url": "https://x.com/xiangyuli/status/2125773302862143640",
+          "author": "xiangyuli",
+          "createdAt": "2026-11-26T02:07:05Z"
+        },
+        {
+          "id": "2125757538864165295",
+          "url": "https://x.com/meow2149/status/2125757538864165295",
+          "author": "meow2149",
+          "createdAt": "2026-11-26T01:04:26Z"
+        },
+        {
+          "id": "2125742036053602417",
+          "url": "https://x.com/Tang11en/status/2125742036053602417",
+          "author": "Tang11en",
+          "createdAt": "2026-11-26T00:02:50Z"
+        }
+      ]
+    },
+    {
+      "name": "empty-results",
+      "ok": true,
+      "durationMs": 1069,
+      "count": 0,
+      "requestedLimit": 1,
+      "exceedsRequestedLimit": false,
+      "hasMore": false,
+      "hasCursor": false,
+      "locallyTruncated": false,
+      "warnings": [
+        "HTTP transport is plaintext."
+      ],
+      "fields": {
+        "text": 0,
+        "author": 0,
+        "createdAt": 0,
+        "stats": 0,
+        "media": 0,
+        "quote": 0,
+        "card": 0,
+        "poll": 0,
+        "retweetedBy": 0,
+        "replyingTo": 0
+      },
+      "authors": [],
+      "samples": []
+    },
+    {
+      "name": "cursor-page-2",
+      "continuedFrom": "mode-top",
+      "ok": true,
+      "durationMs": 2134,
+      "count": 18,
+      "hasMore": true,
+      "hasCursor": true,
+      "duplicateIdsFromPageOne": [],
+      "cursorAdvanced": true,
+      "samples": [
+        {
+          "id": "2042697506950385856",
+          "url": "https://x.com/badlogicgames/status/2042697506950385856",
+          "author": "badlogicgames",
+          "createdAt": "2026-04-10T20:13:31Z"
+        },
+        {
+          "id": "2106452296087302173",
+          "url": "https://x.com/badlogicgames/status/2106452296087302173",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-03T18:32:18Z"
+        },
+        {
+          "id": "2110462202188533862",
+          "url": "https://x.com/badlogicgames/status/2110462202188533862",
+          "author": "badlogicgames",
+          "createdAt": "2026-10-14T20:06:14Z"
+        }
+      ]
+    }
+  ],
+  "stopped": null,
+  "finishedAt": "2026-11-26T03:51:08.193Z"
+}
