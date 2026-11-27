@@ -82,23 +82,37 @@ describe("canonical Skill guidance", () => {
   it("requires bounded source review and an honest Research handoff", async () => {
     const content = await readFile(resolve(skillsRoot, "research/SKILL.md"), "utf8");
     const review = await readFile(resolve(skillsRoot, "research/references/evidence-review.md"), "utf8");
+    const provider = await readFile(resolve(skillsRoot, "research/references/provider-run.md"), "utf8");
+    const method = await readFile(resolve(skillsRoot, "research/references/research-method.md"), "utf8");
     expect(content).toMatch(/READ \[Evidence review\]\(references\/evidence-review\.md\)/);
+    expect(content).toMatch(/READ \[Research method\]\(references\/research-method\.md\)/);
+    expect(content).toMatch(/READ \[Provider run\]\(references\/provider-run\.md\)/);
+    expect(content).toMatch(/READ \[Comparative analysis\]\(references\/comparative-analysis\.md\)/);
+    expect(content).toMatch(/READ \[Presentation\]\(references\/presentation\.md\)/);
     expect(content).toContain("not a guaranteed number of research passes");
     expect(content).toContain("source-level-only");
-    expect(content).toContain("`ok: true` does not mean the claims have been verified");
+    expect(provider).toContain("`ok: true` does not mean the claims have been verified");
     for (const heading of ["Review bounds", "Inspect the evidence", "Targeted follow-up", "Stop and qualify", "Report contract", "Completion check"])
       expect(review, heading).toContain(`## ${heading}`);
     for (const requirement of ["supported", "partial", "contradicted", "unverified", "claim-to-source ledger", "publication date", "definitions", "denominators", "Count failures too", "Provider charges", "No citation", "ask before substituting another format"])
       expect(review, requirement).toContain(requirement);
-    expect(review).toContain("not restart `research.run` by default");
+    expect(review).toContain("Do not restart `research.run` by default");
     expect(review).toContain("Reaching a limit is not evidence sufficiency");
     expect(review).toContain("preserve the synthesis");
     expect(review).toContain("original job must be safely settled first");
     expect(review).toContain("work with the installed CLI even when the `web` Skill is absent");
+    // These assert published guidance contracts, not actual model behavior.
+    expect(content).toMatch(/a report request alone does not require a paid Research job/i);
+    expect(provider).toContain("global `ok` can mean an unrelated service is ready");
+    expect(provider).toContain("do not submit a duplicate");
+    expect(method).toContain("Use an existing explicit budget or investigation plan first");
+    expect(method).toContain("capped at 20 total");
+    const packageJson = JSON.parse(await readFile(resolve("package.json"), "utf8")) as { engines: { node: string } };
+    expect(content).toContain(`Node.js ${packageJson.engines.node.replace(">=", "")}+`);
   });
 
   it("keeps Research and review request examples inside Protocol v1", async () => {
-    const research = await readFile(resolve(skillsRoot, "research/SKILL.md"), "utf8");
+    const research = await readFile(resolve(skillsRoot, "research/references/provider-run.md"), "utf8");
     const review = await readFile(resolve(skillsRoot, "research/references/evidence-review.md"), "utf8");
     const examples = (text: string) => [...text.replace(/\r\n/g, "\n").matchAll(/```json\n([\s\S]*?)\n```/g)]
       .map((match) => JSON.parse(match[1] ?? "") as { capability: string });

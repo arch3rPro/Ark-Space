@@ -27,7 +27,8 @@
     "positive": [
       "Search the public web for the current Node.js release notes and return the source URLs.",
       "Fetch these three documentation URLs and summarize their differences.",
-      "Map this documentation site, then collect the API reference pages."
+      "Map this documentation site, then collect the API reference pages.",
+      "Use ArkSpace web.fetch to retrieve these two exact documentation URLs."
     ],
     "negative": [
       "Write a decision-ready market landscape report with citations.",
@@ -39,12 +40,16 @@
     "positive": [
       "Compare the current offerings of these vendors and produce a cited recommendation.",
       "Research this technology landscape and write a decision-ready report.",
-      "Synthesize the evidence across primary sources and identify unresolved conflicts."
+      "Synthesize the evidence across primary sources and identify unresolved conflicts.",
+      "Using only these supplied documents, compare the alternatives and write a cited recommendation.",
+      "Investigate the gaps in these official API pages without starting a hosted Research job.",
+      "Compare these three GitHub Skill files and explain their relationships and when to use each."
     ],
     "negative": [
       "Fetch this exact public URL and return its main content.",
       "Open the site and click through the JavaScript-only pagination.",
-      "Schedule this query to run every day."
+      "Schedule this query to run every day.",
+      "Trace this repository's CLI implementation at the supplied commit."
     ]
   },
   "browser": {
@@ -85,7 +90,9 @@
       "Search all GitHub repositories for issues mentioning this bug.",
       "Merge pull request 17 after checking its status.",
       "Edit the issue title and add a comment on GitHub.",
-      "Compare this vendor market across public sources, not a repository."
+      "Compare this vendor market across public sources, not a repository.",
+      "Read these two exact GitHub Markdown files with the host fetch tool.",
+      "Compare these three linked Skill definitions and explain when to use each."
     ]
   },
   "weknora": {

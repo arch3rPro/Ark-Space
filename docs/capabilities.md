@@ -9,10 +9,12 @@ This reference maps each canonical Skill to its public `arks` capabilities and P
 | [`askme`](../skills/askme/SKILL.md) | Clarify consequential requirements, preserve agreed constraints, and recover alignment after execution drift using host conversation and context tools. |
 | [`notes`](../skills/notes/SKILL.md) | Write a finished, retrievable note from research results using a complete template, verified and inferred statements, and a Skill-local lint check. |
 | [`web`](../skills/web/SKILL.md) | Find public sources, retrieve exact pages, discover or crawl sites, extract schema-bound data, and collect implementation examples. |
-| [`research`](../skills/research/SKILL.md) | Synthesize public evidence into a bounded, cited comparison, landscape, or decision-ready report. |
+| [`research`](../skills/research/SKILL.md) | Produce a bounded, cited synthesis from supplied material, targeted investigation, or hosted Research; explain comparisons and decision-relevant uncertainty. |
 | [`browser`](../skills/browser/SKILL.md) | Open an owned remote browser session, inspect page state, perform confirmed structured interactions, verify results, and close the session. |
 | [`monitor`](../skills/monitor/SKILL.md) | Create and manage persistent recurring searches or site-change checks, including lifecycle operations and run history. |
 | [`weknora`](../skills/weknora/SKILL.md) | Search, ingest, inspect, and answer questions over a user's own WeKnora knowledge base through its REST API. |
+
+`research` selects supplied evidence, native host retrieval or hosted Research according to the task. Exact GitHub files and their direct dependencies use the same lightweight host fetch/read path; project-level analysis and issue/PR work select `gh-repo`. ArkSpace paths require the CLI and applicable readiness; hosted `research.run` requires Exa/Tavily and keeps the lifecycle below. Small tasks start from the main workflow; planning, extended review, complex comparison and presentation references load by trigger. Reports separate investigation depth from answer depth, use helpful relationship visuals and shared scenarios, and keep routine logs in working records. Host renderers and sibling Skills are optional. See [Research Skill evaluation](evaluation/research-skill.md) for behavior cases.
 
 `notes` is guidance with one Skill-local Node.js 20+ lint script and has no `arks` capability, Provider, network, or sibling-Skill dependency; see [ADR 0025](adr/accepted/0025-notes-skill.md).
 

@@ -1,0 +1,46 @@
+{
+  "revision": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
+  "ref_basis": "full SHA verified earlier in this conversation; replay targets this revision",
+  "requests": [
+    {
+      "path": "skills/productivity/grill-me/SKILL.md",
+      "url": "https://raw.githubusercontent.com/mattpocock/skills/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grill-me/SKILL.md",
+      "status": 200,
+      "bytes": 157,
+      "sha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
+      "localPath": "skills/productivity/grill-me/SKILL.md.txt"
+    },
+    {
+      "path": "skills/engineering/grill-with-docs/SKILL.md",
+      "url": "https://raw.githubusercontent.com/mattpocock/skills/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/grill-with-docs/SKILL.md",
+      "status": 200,
+      "bytes": 247,
+      "sha256": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe",
+      "localPath": "skills/engineering/grill-with-docs/SKILL.md.txt"
+    },
+    {
+      "path": "docs/productivity/grilling.md",
+      "url": "https://raw.githubusercontent.com/mattpocock/skills/6f7f7831a625f040a8e06a0e7954826b87ce775a/docs/productivity/grilling.md",
+      "status": 200,
+      "bytes": 10243,
+      "sha256": "091d40afb66804d1b7f7e65745ee4b911edddc18d76faf9e9ba9f210f0570bb8",
+      "localPath": "docs/productivity/grilling.md.txt"
+    },
+    {
+      "path": "skills/productivity/grilling/SKILL.md",
+      "url": "https://raw.githubusercontent.com/mattpocock/skills/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grilling/SKILL.md",
+      "status": 200,
+      "bytes": 2077,
+      "sha256": "a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2",
+      "localPath": "skills/productivity/grilling/SKILL.md.txt"
+    },
+    {
+      "path": "skills/engineering/domain-modeling/SKILL.md",
+      "url": "https://raw.githubusercontent.com/mattpocock/skills/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/domain-modeling/SKILL.md",
+      "status": 200,
+      "bytes": 3346,
+      "sha256": "7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
+      "localPath": "skills/engineering/domain-modeling/SKILL.md.txt"
+    }
+  ]
+}

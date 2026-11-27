@@ -186,11 +186,13 @@ Covers stateless or bounded web-data acquisition:
 - schema-based extraction;
 - code and API context retrieval.
 
-Its `SKILL.md` selects an operation. Detailed instructions live in operation-specific references so activation does not load every provider option.
+Its `SKILL.md` selects an ArkSpace operation after native host retrieval has been considered. Exact URLs and small GitHub-file comparisons start with suitable host fetch/read tools; readiness checks belong to the selected ArkSpace path. Detailed operation instructions load only when needed.
 
 ### `research`
 
-Covers long-running synthesis that produces conclusions and citations. It owns attached polling, cancellation evidence, source handling, and completion checks. Protocol version 1 does not expose detached status or cancel commands. Lightweight search-and-summarize remains possible through `web`; the `research` Skill is selected when synthesis itself is the requested outcome.
+Covers evidence-backed synthesis from supplied material, targeted host investigation, or a long-running hosted Research job. Select the lightest path that can establish the answer; producing a report does not by itself require `research.run`. Native host fetch/read/search tools take priority for specific sources. A few GitHub links or a local version check stay in that path; `gh-repo` covers project architecture/maturity, substantive implementation traces and issue/PR work.
+
+The main Skill carries the small-task workflow. Planning, extended evidence review, complex comparison, presentation and Provider references load on their specific triggers. Investigation depth and delivery depth are chosen separately. Reports use a shared scenario for meaningful choices, readable citations, and relationship/flow visuals when they aid understanding; the host selects an available renderer. Routine acquisition logs stay in the investigation record. Host-only paths need no CLI or credentials, and sibling Skills/renderers are optional. Shared Provider calls use the installed `arks` boundary. The `research.run` capability retains attached polling, cancellation evidence and its Protocol v1 lifecycle, with no detached status or cancel commands.
 
 ### `browser`
 

@@ -162,6 +162,7 @@ describe("direct-source plugin metadata", () => {
       "skills/web/references/extract.md",
       "skills/web/references/code-context.md",
       "skills/research/SKILL.md",
+      "skills/research/references/provider-run.md",
     ];
     const documents = await Promise.all(paths.map((path) => readFile(resolve(path), "utf8")));
     const combined = documents.join("\n");

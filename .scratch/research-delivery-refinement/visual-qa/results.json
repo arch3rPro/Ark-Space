@@ -1,0 +1,134 @@
+{
+  "cases": [
+    {
+      "name": "deps-1000-light",
+      "status": "passed",
+      "geometry": {
+        "width": 1000,
+        "contentWidth": 985,
+        "height": 1168,
+        "selected": "tab-deps",
+        "desktopGraph": "block",
+        "mobileGraph": "none",
+        "edgeCount": 3,
+        "sourceLinks": [
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grill-me/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/grill-with-docs/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grilling/SKILL.md#L6-L30",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/domain-modeling/SKILL.md#L42-L74",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/docs/productivity/grilling.md#L69-L73"
+        ],
+        "clippedText": []
+      }
+    },
+    {
+      "name": "deps-1000-dark",
+      "status": "passed",
+      "geometry": {
+        "width": 1000,
+        "contentWidth": 985,
+        "height": 1168,
+        "selected": "tab-deps",
+        "desktopGraph": "block",
+        "mobileGraph": "none",
+        "edgeCount": 3,
+        "sourceLinks": [
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grill-me/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/grill-with-docs/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grilling/SKILL.md#L6-L30",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/domain-modeling/SKILL.md#L42-L74",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/docs/productivity/grilling.md#L69-L73"
+        ],
+        "clippedText": []
+      }
+    },
+    {
+      "name": "deps-390-light",
+      "status": "passed",
+      "geometry": {
+        "width": 390,
+        "contentWidth": 375,
+        "height": 1340,
+        "selected": "tab-deps",
+        "desktopGraph": "none",
+        "mobileGraph": "block",
+        "edgeCount": 3,
+        "sourceLinks": [
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grill-me/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/grill-with-docs/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grilling/SKILL.md#L6-L30",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/domain-modeling/SKILL.md#L42-L74",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/docs/productivity/grilling.md#L69-L73"
+        ],
+        "clippedText": []
+      }
+    },
+    {
+      "name": "deps-390-dark",
+      "status": "passed",
+      "geometry": {
+        "width": 390,
+        "contentWidth": 375,
+        "height": 1340,
+        "selected": "tab-deps",
+        "desktopGraph": "none",
+        "mobileGraph": "block",
+        "edgeCount": 3,
+        "sourceLinks": [
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grill-me/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/grill-with-docs/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grilling/SKILL.md#L6-L30",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/domain-modeling/SKILL.md#L42-L74",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/docs/productivity/grilling.md#L69-L73"
+        ],
+        "clippedText": []
+      }
+    },
+    {
+      "name": "rounds-1000-dark",
+      "status": "passed",
+      "geometry": {
+        "width": 1000,
+        "contentWidth": 985,
+        "height": 1086,
+        "selected": "tab-rounds",
+        "desktopGraph": "block",
+        "mobileGraph": "none",
+        "edgeCount": 3,
+        "sourceLinks": [
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grill-me/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/grill-with-docs/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grilling/SKILL.md#L6-L30",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/domain-modeling/SKILL.md#L42-L74",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/docs/productivity/grilling.md#L69-L73"
+        ],
+        "clippedText": []
+      }
+    },
+    {
+      "name": "rounds-390-light",
+      "status": "passed",
+      "geometry": {
+        "width": 390,
+        "contentWidth": 375,
+        "height": 1569,
+        "selected": "tab-rounds",
+        "desktopGraph": "none",
+        "mobileGraph": "block",
+        "edgeCount": 3,
+        "sourceLinks": [
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grill-me/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/grill-with-docs/SKILL.md#L7",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/productivity/grilling/SKILL.md#L6-L30",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/domain-modeling/SKILL.md#L42-L74",
+          "https://github.com/mattpocock/skills/blob/6f7f7831a625f040a8e06a0e7954826b87ce775a/docs/productivity/grilling.md#L69-L73"
+        ],
+        "clippedText": []
+      }
+    }
+  ],
+  "errors": [],
+  "networkAttempts": [],
+  "browserClosed": true,
+  "browser": "Chrome/156.0.8078.47"
+}

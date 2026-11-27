@@ -66,7 +66,7 @@ These commands apply to Skills tracked by the installer, not just ArkSpace. Back
 | [`askme`](skills/askme/SKILL.md) | Clarify consequential requirements, preserve agreed constraints, and correct execution drift. |
 | [`notes`](skills/notes/SKILL.md) | Write a finished, retrievable note from research results, with sourced facts and a lint check. |
 | [`web`](skills/web/SKILL.md) | Find, retrieve, map, crawl, or extract public Web and implementation evidence. |
-| [`research`](skills/research/SKILL.md) | Produce a bounded, cited synthesis across public sources. |
+| [`research`](skills/research/SKILL.md) | Produce a bounded, cited synthesis from supplied evidence, targeted investigation, or hosted Research. |
 | [`browser`](skills/browser/SKILL.md) | Inspect or change dynamic page state in an owned remote browser session. |
 | [`monitor`](skills/monitor/SKILL.md) | Manage recurring searches and site-change checks beyond the current session. |
 | [`weknora`](skills/weknora/SKILL.md) | Search, import, and answer questions over a WeKnora knowledge base through its REST API. |
@@ -77,6 +77,8 @@ These commands apply to Skills tracked by the installer, not just ArkSpace. Back
 `notes` is guidance plus one Skill-local lint script: drafting needs no tools, and only the lint step needs Node.js 20+. It needs no `arks` CLI, network, credentials, or sibling Skills, and works with any delivery target (local directory, Obsidian, WeKnora); it skips linking and indexing when the target lacks them.
 
 `askme` is guidance-only: it needs conversational follow-up, with no CLI, network, credentials, or sibling Skills. It can be invoked explicitly or selected by the Agent when a consequential ambiguity or execution mismatch needs resolution. Clear tasks proceed directly; alignment does not add a universal approval step.
+
+`research` selects the lightest investigation path that can answer the question. Supplied evidence uses host read tools; exact links, including GitHub files, start with native host fetch tools, and missing sources start with native search. `gh-repo` serves project-level analysis and issue/PR work. Shared ArkSpace calls require the CLI and applicable Provider readiness, and hosted `research.run` requires Exa or Tavily. Guidance loads by task; reports use meaningful visuals, concrete scenarios and readable citations at the requested depth. No sibling Skill, subagent, or document plugin is required.
 
 See the [Skill, Capability, and Provider reference](docs/capabilities.md) for operation identifiers, Provider coverage, fallback behavior, and resource ownership.
 

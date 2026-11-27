@@ -1,12 +1,16 @@
 ---
 name: gh-repo
-description: Analyze a GitHub project's architecture, maturity, implementation, or reusable design tradeoffs with revision-pinned source evidence. Use for repository research and code walkthroughs, or bounded issue/PR inspection supporting an analysis.
+description: Analyze a GitHub project's architecture, maturity, substantive implementation paths, or reusable design tradeoffs with revision-pinned evidence; inspect issues and PRs. Use for project-level investigation and issue/PR work. Exact file reads and short comparisons of supplied GitHub links start with native host fetch/read tools.
 compatibility: Requires a filesystem-based host with read and shell tools; network access is needed only for remote evidence. `gh` is optional for anonymous public reads and uses existing authentication when available. The optional issue/PR helper requires Node.js 20+. Intended for Claude Code and Codex CLI on macOS, Linux, and Windows; live and hosted platform qualification is not implied.
 ---
 
 # GitHub repository analysis
 
 Produce a source-grounded answer about a project, not just an issue list or README summary. This is host-tool guidance, not an `arks` capability. No sibling Skills or hosted analysis service are required; an available service may supply leads, not replace source verification.
+
+## Activation boundary
+
+Use this Skill when the question requires project-level context, architecture/maturity, substantive entry-to-implementation traces, borrowing assessment, or issue/PR records and discussion. Start a few supplied GitHub-file reads or comparisons with native host fetch/browser/read tools, then follow specific dependencies directly. Load this workflow when those findings require broader repository analysis. A bounded version check can remain part of the smaller task.
 
 ## Workflow
 

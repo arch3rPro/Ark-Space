@@ -2,8 +2,8 @@ interface:
   display_name: "Research"
   short_description: "Produce cited reports with decision-critical checks"
   default_prompt: >-
-    Use $research to produce a cited report, verify decision-critical
-    conclusions, and disclose evidence gaps.
+    Use $research to inspect sources with suitable host tools, explain differences
+    and choice conditions, and show useful relationships visually with citations.
   icon_small: "./assets/icon.svg"
   icon_large: "./assets/icon.svg"
 

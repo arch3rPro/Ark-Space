@@ -1,12 +1,14 @@
 ---
 name: web
 description: Retrieve bounded public-web evidence through ArkSpace. Use for Web Search, pages related to a known URL, URL fetching, site mapping or crawling, schema-bound structured extraction, and implementation-oriented Code Context. Use a research workflow when the requested outcome is a synthesized report.
-compatibility: Requires a local filesystem-based host with shell and network access, Node.js 20+, and the arks CLI. Hosted operations require applicable Exa, Tavily, or Firecrawl credentials; SearXNG search requires a configured JSON-enabled instance and no API key. Intended for Claude Code and Codex CLI on macOS, Linux, and Windows.
+compatibility: Requires a local filesystem-based host with shell and network access, Node.js 22.19.0+, and the arks CLI for ArkSpace operations. Hosted operations require applicable Exa, Tavily, or Firecrawl credentials; SearXNG search requires a configured JSON-enabled instance and no API key. Intended for Claude Code and Codex CLI on macOS, Linux, and Windows.
 ---
 
 # Web
 
-Use the installed `arks` CLI. This Skill never resolves scripts relative to the repository.
+For a few exact links, including GitHub file URLs, prefer available native host fetch/browser/read tools. Use native search for source discovery. Select this Skill's ArkSpace path when the user requests it, native retrieval is insufficient, or the operation needs ArkSpace features such as bounded crawl or schema extraction. Perform readiness checks only after selecting that path.
+
+ArkSpace operations use the installed `arks` CLI. This Skill never resolves scripts relative to the repository. Reserve `gh-repo` for project architecture/maturity, substantive implementation tracing and issue/PR analysis; source links and short file comparisons can be read directly.
 
 ## Readiness
 

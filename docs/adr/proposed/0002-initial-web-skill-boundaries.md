@@ -12,7 +12,7 @@ The existing provider capability catalog exposes too many Skills organized aroun
 Publish up to four initial Skills, grouped by user intent and execution lifecycle:
 
 1. **`web`** — bounded retrieval: search, related pages, fetch, map, crawl, structured extraction, and code context.
-2. **`research`** — long-running synthesis with citations, status, timeout, and cancellation.
+2. **`research`** — evidence-backed synthesis, comparison and decision-ready reporting from supplied evidence, targeted investigation or a long-running hosted Research job. Hosted jobs retain timeout and cancellation semantics.
 3. **`browser`** — interaction within an owned, bounded browser session.
 4. **`monitor`** — durable recurring work with explicit cost, ownership, pause, resume, and deletion.
 
@@ -27,6 +27,14 @@ Each Skill keeps its main body focused on task recognition and operation selecti
 `web` operations share bounded request/result behavior and produce source material rather than an interpreted conclusion. Code context is specialized retrieval, so it belongs here rather than occupying a separate activation surface.
 
 `research` has different completion semantics: a successful provider request is insufficient unless the result contains traceable sources and addresses the research question. It may also require polling and cancellation.
+
+### Revision: research path selection
+
+The original long-running-only Skill boundary tied report requests to a hosted job even when the user supplied sufficient evidence or specific sources could answer the question. The revised Skill selects supplied-evidence synthesis, targeted investigation, or hosted Research according to evidence needs and user constraints. Exact links start with native host fetch/read tools; missing sources start with native search. Select the ArkSpace `web` path for its requested or needed retrieval features. Reserve `gh-repo` for project-level analysis, substantive implementation tracing and issue/PR work. A few GitHub files and bounded revision checks remain lightweight reads. Optional siblings are not installation dependencies.
+
+A live three-file comparison exposed premature repository routing, excessive reference loading and a text-heavy handoff. Research now keeps a small-task workflow in its main entry and conditionally loads planning, extended evidence review, complex comparison, presentation and Provider execution. Investigation depth is independent of report depth. Relationship visuals, shared scenarios and compact citations serve the user's choice; acquisition details stay in working records. See [behavior evaluation](../../evaluation/research-skill.md) for routing and presentation regression cases.
+
+Only the Skill's task-selection boundary expands. Shared Provider calls still use `arks`; the `research.run` contract in [bounded Research execution](0006-bounded-research-execution.md) and [source-level evidence](0007-source-level-research-evidence.md) remain unchanged. Host-only synthesis needs neither CLI readiness nor credentials. Canonical isolated-Skill checks cover its reference closure; behavioral scenarios separately evaluate whether the host selects and executes the intended path.
 
 `browser` owns an active session and immediate external side effects. Its cleanup and verification requirements do not belong in ordinary retrieval instructions.
 
@@ -51,7 +59,7 @@ Each Skill keeps its main body focused on task recognition and operation selecti
 3. Provider setup instructions have one owning CLI flow.
 4. Browser actions require confirmation and post-action verification where side effects exist.
 5. Monitor is absent until durable ownership and deletion are proven.
-6. Isolated installation tests prove that each published Skill can locate and validate `arks` without repository-relative paths.
+6. Isolated installation tests prove that each published Skill resolves its own guidance without repository or sibling dependencies and, when shared execution is selected, can locate the installed `arks` entry.
 7. Future non-web Skills may use guidance-only, local-script, external-tool, or ArkSpace-capability execution without adopting these four boundaries.
 
 ## Risks
