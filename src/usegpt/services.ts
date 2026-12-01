@@ -1,3 +1,5 @@
+import { checkTunnelPolling } from "./tunnel-health.js";
+import { tunnelClientStatus, TunnelClientError } from "./tunnel-client.js";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { loadCredentialEnvironment, validateCredentialValue } from "../config/credentials.js";
@@ -37,9 +39,20 @@ export async function diagnoseUseGpt(environment: NodeJS.ProcessEnv = process.en
   } catch { /* Missing state or an exited process means the local Tunnel is stopped. */ }
   if (!daemonRunning) issues.push("hub_stopped");
   if (!tunnelRunning) issues.push("tunnel_stopped");
+  const client = await tunnelClientStatus(environment);
   signal?.throwIfAborted();
-  return { ok: configured && daemonRunning && tunnelRunning, configured, configFile: paths.config, dataDir, daemonRunning, tunnelRunning, issues,
+  return { ok: configured && daemonRunning && tunnelRunning, client, configured, configFile: paths.config, dataDir, daemonRunning, tunnelRunning, issues,
     next: configured ? "arks setup usegpt --start" : "arks setup usegpt", evidence: "Local configuration and processes only; verify ChatGPT connectivity by publishing a test artifact." };
+}
+
+export async function diagnoseUseGptConnection(environment: NodeJS.ProcessEnv = process.env, signal?: AbortSignal) {
+  const local = await diagnoseUseGpt(environment, signal);
+  const polling = local.tunnelRunning ? await checkTunnelPolling(local.dataDir, environment, signal) : null;
+  const issues = [...local.issues];
+  if (polling && polling.status !== "contacted") issues.push(`poll_${polling.status}`);
+  return { ...local, polling, issues, ok: issues.length === 0,
+    next: polling && polling.status !== "contacted" ? "Check Tunnel connectivity to OpenAI and retry diagnosis." : local.next,
+    evidence: "Local services and the Tunnel client's observed contact with OpenAI. Saving from ChatGPT requires a successful App call." };
 }
 
 export class UseGptServiceInterrupted extends Error {
@@ -59,7 +72,9 @@ async function runServiceCommand(service: "daemon" | "tunnel", action: "start" |
   if (!entry) throw new Error("Cannot locate the arks entry point.");
   await new Promise<void>((done, reject) => {
     const child = spawn(process.execPath, [resolve(entry), "usegpt", service, action, "--data-dir", before.dataDir], { stdio: ["ignore", "pipe", "pipe"], env: environment, shell: false });
-    child.stdout?.resume(); child.stderr?.resume();
+    let output = "";
+    child.stdout?.on("data", (chunk: Buffer) => { if (output.length < 16_384) output += chunk.toString("utf8").slice(0, 16_384 - output.length); });
+    child.stderr?.resume();
     let settled = false;
     let interruption: UseGptServiceInterrupted | undefined;
     let cleanup: ReturnType<typeof setTimeout> | undefined;
@@ -79,7 +94,26 @@ async function runServiceCommand(service: "daemon" | "tunnel", action: "start" |
     const abort = () => interrupt("cancelled");
     const timer = setTimeout(() => interrupt("timeout"), 15_000);
     child.once("error", () => finish(interruption ?? new Error(`UseGPT ${service} could not ${action}.`)));
-    child.once("close", code => finish(interruption ?? (code === 0 ? undefined : new Error(`UseGPT ${service} could not ${action}.`))));
+    child.once("close", code => {
+      let failure: Error | undefined;
+      if (code !== 0) {
+        failure = new Error(`UseGPT ${service} could not ${action}.`);
+        try {
+          const parsed = JSON.parse(output) as { error?: { code?: string } };
+          const messages: Record<string, string> = {
+            client_missing: "Tunnel client is missing. Run arks setup usegpt to install it.",
+            client_invalid: "USEGPT_TUNNEL_CLIENT must name an existing executable using an absolute path.",
+            client_spawn_failed: "Tunnel client could not execute. Check platform and executable permissions.",
+            client_exited: "Tunnel client exited during startup. Inspect the protected tunnel.log for connection or authentication errors.",
+            startup_timeout: "Tunnel startup timed out. Check local status and the protected tunnel.log before retrying.",
+            configuration_or_start_failed: "Check UseGPT configuration and local directory permissions.",
+          };
+          const key = parsed.error?.code;
+          if (key && Object.hasOwn(messages, key)) failure = new TunnelClientError(key, messages[key]!);
+        } catch { /* Never surface raw child output. */ }
+      }
+      finish(interruption ?? failure);
+    });
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
   });

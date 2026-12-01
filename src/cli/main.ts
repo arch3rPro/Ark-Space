@@ -46,7 +46,9 @@ import { VERSION } from "../version.js";
 import { buildDiagnosticPlan, renderDiagnostic } from "./diagnostics.js";
 import { inspectReadiness, SETUP_SERVICES, type SetupService } from "../diagnostics/readiness.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
-import { configuredUseGptDataDir, diagnoseUseGpt, startUseGptServices, UseGptServiceInterrupted } from "../usegpt/services.js";
+import { fileURLToPath } from "node:url";
+import { findTunnelClient, installTunnelClient, tunnelDownloadSize, tunnelInstallPlan, TunnelClientError } from "../usegpt/tunnel-client.js";
+import { configuredUseGptDataDir, diagnoseUseGptConnection, startUseGptServices, UseGptServiceInterrupted } from "../usegpt/services.js";
 import { resolveArkSpacePaths } from "../config/paths.js";
 import { defaultConfig, getProviderConfig, getSearxngConfig, isToolEnabled, type ArkSpaceConfig } from "../config/schema.js";
 import { addEnvironmentKey, addSearxngInstance, configureSearxng, loadConfig } from "../config/store.js";
@@ -306,8 +308,8 @@ for (const mode of ["once", "run"] as const) workerCommand.command(mode)
     }
   });
 useGptCommand.command("diagnose").description("Check UseGPT configuration, Hub, and Tunnel").option("--json", "Write JSON").action(async (options: { json?: boolean }) => {
-  const result = await diagnoseUseGpt(originalEnvironment);
-  process.stdout.write(`${options.json ? JSON.stringify(result) : `Configuration: ${result.configured}; Hub: ${result.daemonRunning}; Tunnel: ${result.tunnelRunning}; next: ${result.ok ? "ready" : result.next}`}\n`);
+  const result = await diagnoseUseGptConnection(originalEnvironment, operationController.signal);
+  process.stdout.write(`${options.json ? JSON.stringify(result) : `Configuration: ${result.configured}; Hub: ${result.daemonRunning}; Tunnel: ${result.tunnelRunning}; OpenAI contact: ${result.polling?.status ?? "not checked"}; next: ${result.ok ? "try saving from ChatGPT" : result.next}`}\n`);
   if (!result.ok) process.exitCode = 1;
 });
 
@@ -316,15 +318,46 @@ const tunnelCommand = useGptCommand.command("tunnel").description("Manage the ba
 const tunnelState = (dataDir: string) => join(normalizeDaemonDataDir(dataDir), ".tunnel", "tunnel.json");
 const tunnelRead = async (dataDir: string) => { try { return JSON.parse(await readFile(tunnelState(dataDir), "utf8")) as { pid: number; logPath?: string }; } catch { return undefined; } };
 const tunnelAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+tunnelCommand.command("install").description("Install the pinned official Tunnel client in the private ArkSpace tools directory")
+  .option("--confirm", "Authorize downloading and installing the official client")
+  .action(async (options: { confirm?: boolean }) => {
+    const plan = tunnelInstallPlan(originalEnvironment);
+    try {
+      const path = await installTunnelClient(originalEnvironment, options.confirm === true, operationController.signal, progress => {
+        if (process.stderr.isTTY) {
+          const detail = progress.stage === "downloading" ? ` ${tunnelDownloadSize(progress)}` : "";
+          process.stderr.write(`\r\u001b[2KTunnel: ${progress.stage}${detail}`);
+        }
+      });
+      if (process.stderr.isTTY && options.confirm) process.stderr.write("\n");
+      process.stdout.write(`${JSON.stringify({ ok: true, path, version: plan.version })}\n`);
+    } catch (error) {
+      if (process.stderr.isTTY && options.confirm) process.stderr.write("\n");
+      process.stdout.write(`${JSON.stringify({ ok: false, error: { code: error instanceof TunnelClientError ? error.code : "install_cancelled", message: error instanceof TunnelClientError ? error.message : "Tunnel installation cancelled." }, source: plan.url, path: plan.path })}\n`);
+      process.exitCode = 1;
+    }
+  });
 tunnelCommand.command("start").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => {
   const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredUseGptDataDir(originalEnvironment)); const current = await tunnelRead(dataDir);
   if (current && tunnelAlive(current.pid)) { process.stdout.write(`${JSON.stringify({ ok: true, running: true, pid: current.pid, dataDir, logPath: current.logPath })}\n`); return; }
-  const entry = resolve(process.argv[1]!); const script = resolve(dirname(entry), "../usegpt/tunnel-service.js");
-  const child = spawn(process.execPath, [script, "--background"], { detached: true, stdio: "ignore", env: process.env }); child.unref();
-  const deadline = Date.now() + 5_000; let state = await tunnelRead(dataDir);
-  while ((!state || !tunnelAlive(state.pid)) && Date.now() < deadline) { await new Promise(resolveDelay => setTimeout(resolveDelay, 50)); state = await tunnelRead(dataDir); }
-  process.stdout.write(`${JSON.stringify({ ok: Boolean(state && tunnelAlive(state.pid)), running: Boolean(state && tunnelAlive(state.pid)), ...(state ?? {}), dataDir })}\n`);
-  if (!state || !tunnelAlive(state.pid)) process.exitCode = 1;
+  try { await findTunnelClient(originalEnvironment); }
+  catch (error) {
+    process.stdout.write(`${JSON.stringify({ ok: false, running: false, error: { code: error instanceof TunnelClientError ? error.code : "client_invalid", message: error instanceof TunnelClientError ? error.message : "Check the Tunnel client executable." }, dataDir })}\n`);
+    process.exitCode = 1; return;
+  }
+  const script = fileURLToPath(new URL("../usegpt/tunnel-service.js", import.meta.url));
+  const result = await new Promise<object>(done => {
+    const child = spawn(process.execPath, [script, "--background", "--data-dir", dataDir], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: process.env });
+    let settled = false;
+    const finish = (value: object) => { if (settled) return; settled = true; clearTimeout(timer); if (child.connected) child.disconnect(); child.unref(); done(value); };
+    const failure = (code: string) => ({ ok: false, running: false, error: { code, message: "Tunnel startup did not complete. Check local status and the protected tunnel.log before retrying." }, dataDir });
+    const timer = setTimeout(() => { child.kill("SIGTERM"); finish(failure("startup_timeout")); }, 5_000);
+    child.once("message", value => finish(typeof value === "object" && value !== null ? value : failure("startup_failed")));
+    child.once("error", () => finish(failure("startup_failed")));
+    child.once("exit", () => finish(failure("startup_failed")));
+  });
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+  if (!("ok" in result) || !result.ok) process.exitCode = 1;
 });
 tunnelCommand.command("status").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => { const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredUseGptDataDir(originalEnvironment)); const state = await tunnelRead(dataDir); const running = Boolean(state && tunnelAlive(state.pid)); process.stdout.write(`${JSON.stringify({ ok: true, running, dataDir, ...(running ? state : {}) })}\n`); });
 tunnelCommand.command("stop").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => { const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredUseGptDataDir(originalEnvironment)); const state = await tunnelRead(dataDir); if (state && tunnelAlive(state.pid)) { process.kill(state.pid, "SIGTERM"); const deadline = Date.now() + 5_000; while (tunnelAlive(state.pid) && Date.now() < deadline) await new Promise(resolveDelay => setTimeout(resolveDelay, 50)); } const running = Boolean(state && tunnelAlive(state.pid)); process.stdout.write(`${JSON.stringify({ ok: !running, running, dataDir })}\n`); if (running) process.exitCode = 1; });
