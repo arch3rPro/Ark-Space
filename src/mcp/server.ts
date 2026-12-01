@@ -88,11 +88,11 @@ const descriptions: Record<Capability, string> = {
   "usegpt.task.follow_up": "Unsupported legacy browser execution. Create a new Artifact Hub task instead.",
   "usegpt.task.cancel": "Request cancellation of one UseGPT task; requires confirmation.",
   "usegpt.artifact.get": "Unsupported legacy artifact access. Use artifact.describe and artifact.read for Hub revisions.",
-  "usegpt.project.create": "Create a local Artifact Hub project.", "usegpt.project.list": "List local Artifact Hub projects.", "usegpt.project.get": "Read a local Artifact Hub project and events.",
+  "usegpt.project.create": "Create a named project for the user's saved files. When a user names a project, look it up first. Create it only if the request calls for a new or missing project.", "usegpt.project.list": "Find projects by name and obtain the ID needed to save or retrieve a file. Ask which project the user means if the name is ambiguous.", "usegpt.project.get": "Read a local Artifact Hub project and events.",
   "usegpt.project.archive": "Archive a local Artifact Hub project.", "usegpt.project.delete": "Move a local Artifact Hub project to the recycle state.", "usegpt.project.restore": "Restore a local Artifact Hub project.", "usegpt.project.purge": "Permanently purge a deleted Artifact Hub project.",
-  "usegpt.task.create": "Create a local Artifact Hub task.", "usegpt.task.complete": "Complete a local Artifact Hub task.", "usegpt.task.delete": "Move a local Artifact Hub task to the recycle state.", "usegpt.task.restore": "Restore a local Artifact Hub task.", "usegpt.task.purge": "Permanently purge a deleted Artifact Hub task.",
-  "usegpt.artifact.publish_file": "Publish a native ChatGPT file object as an immutable local Hub revision. Requires an HTTPS OpenAI file download reference; arbitrary pasted URLs and file_id-only resolution are unsupported.",
-  "usegpt.artifact.publish_inline": "Publish inline text as an immutable local Artifact Hub revision.", "usegpt.artifact.list": "List local Artifact Hub artifacts.", "usegpt.artifact.describe": "Describe a local Artifact Hub artifact revision.", "usegpt.artifact.read": "Read bounded bytes from a local Artifact Hub artifact.", "usegpt.artifact.delete": "Delete a local Artifact Hub artifact.",
+  "usegpt.task.create": "Record a named task inside a project when the user asks to track the work. Saving a file only requires a project.", "usegpt.task.complete": "Complete a local Artifact Hub task.", "usegpt.task.delete": "Move a local Artifact Hub task to the recycle state.", "usegpt.task.restore": "Restore a local Artifact Hub task.", "usegpt.task.purge": "Permanently purge a deleted Artifact Hub task.",
+  "usegpt.artifact.publish_file": "Save a native ChatGPT attachment to the folder configured in ArkSpace. Use for destinations such as ‘ArkSpace’, ‘本地资源库’, or a named ArkSpace folder. ChatGPT Library is a separate destination. If the user only says ‘资源库’ and the destination is unclear, ask which library they mean. Omit projectId when no project was requested. Use subdirectory for a folder relative to the default storage location. Report savedPath when returned. Requires an HTTPS OpenAI file download reference; arbitrary pasted URLs and file_id-only resolution are unsupported.",
+  "usegpt.artifact.publish_inline": "Save the completed text to the folder configured in ArkSpace. Use for destinations such as ‘ArkSpace’, ‘本地资源库’, or a named ArkSpace folder. ChatGPT Library is a separate destination. If the user only says ‘资源库’ and the destination is unclear, ask which library they mean. For a request such as 'save the research we just finished', use the report already in context, preserve its contents and sources, derive a filename from its title, and reuse the known project. Omit projectId to save directly in the configured folder. For a requested folder within it, pass its relative subdirectory. Report savedPath when returned. If only archived, tell the user to select a writable default storage location and retry saving. If the tunnel is offline, explain the failed step in the user's language.", "usegpt.artifact.list": "List files saved in this project.", "usegpt.artifact.describe": "Show the name, size, and version of a saved file.", "usegpt.artifact.read": "Read a portion of a saved file.", "usegpt.artifact.delete": "Delete a saved file.",
   "usegpt.handoff.create": "Create a local Artifact Hub handoff.", "usegpt.handoff.list": "List local Artifact Hub handoffs.", "usegpt.handoff.get": "Read a local Artifact Hub handoff.", "usegpt.handoff.claim": "Claim a local Artifact Hub handoff.", "usegpt.handoff.complete": "Complete a claimed local Artifact Hub handoff.", "usegpt.handoff.fail": "Fail a claimed local Artifact Hub handoff.", "usegpt.handoff.cancel": "Cancel a local Artifact Hub handoff.",
   "usegpt.storage.usage": "Read local Artifact Hub storage usage.", "usegpt.delete.preview": "Preview local Artifact Hub deletion effects.",
 };
@@ -104,13 +104,23 @@ for (const capability of Object.keys(UseGptInputSchemas) as Capability[]) {
   if (/\.(?:delete|purge)$/.test(capability)) destructive.add(capability);
 }
 
-export function createMcpServer(config?: ArkSpaceConfig, options: InvokeOptions = {}): McpServer {
-  const server = new McpServer({ name: "arkspace", version: VERSION });
+const chatGptToolNames: Partial<Record<Capability, string>> = {
+  "usegpt.artifact.publish_inline": "usegpt_save_text",
+  "usegpt.artifact.publish_file": "usegpt_save_file",
+  "usegpt.artifact.list": "usegpt_list_files",
+  "usegpt.artifact.describe": "usegpt_file_info",
+  "usegpt.artifact.read": "usegpt_read_file",
+  "usegpt.artifact.delete": "usegpt_delete_file",
+  "usegpt.artifact.get": "usegpt_get_legacy_file",
+};
+
+export function createMcpServer(config?: ArkSpaceConfig, options: InvokeOptions = {}, chatGpt = false): McpServer {
+  const server = new McpServer({ name: chatGpt ? "UseGPT" : "arkspace", version: VERSION }, chatGpt ? { instructions: "Use the user's language. Call saved items files, reports, or attachments. In Chinese use 文件、报告、附件 and 文件编号. After saving, show the actual path when available." } : {});
   const activeRequests = new Map<string | number, AbortController>();
   const names = new Set<string>();
   for (const capability of Object.keys(inputSchemas) as Capability[]) {
     if (config && !isToolEnabled(config, capability)) continue;
-    const name = config?.tools[capability]?.mcpName ?? capability.replaceAll(".", "_");
+    const name = config?.tools[capability]?.mcpName ?? (chatGpt ? chatGptToolNames[capability] : undefined) ?? capability.replaceAll(".", "_");
     if (names.has(name)) throw new Error(`Duplicate MCP tool name: ${name}`);
     names.add(name);
     registerCapability(server, capability, name, inputSchemas[capability], activeRequests, options);
@@ -123,10 +133,22 @@ export function createMcpServer(config?: ArkSpaceConfig, options: InvokeOptions 
   return server;
 }
 
+const useGptTitles: Partial<Record<Capability, string>> = {
+  "usegpt.artifact.publish_inline": "保存文字到 ArkSpace",
+  "usegpt.artifact.publish_file": "保存附件到 ArkSpace",
+  "usegpt.artifact.list": "查看已保存的文件",
+  "usegpt.artifact.read": "读取已保存的文字",
+  "usegpt.artifact.describe": "查看文件信息",
+  "usegpt.project.list": "查找项目",
+  "usegpt.project.create": "新建项目",
+  "usegpt.task.create": "记录待办任务",
+};
+
 function registerCapability(server: McpServer, capability: Capability, name: string, schema: z.ZodObject<z.ZodRawShape>, activeRequests: Map<string | number, AbortController>, options: InvokeOptions): void {
   server.registerTool(
     name,
     {
+      ...(useGptTitles[capability] ? { title: useGptTitles[capability]! } : {}),
       description: descriptions[capability],
       inputSchema: schema,
       ...(capability === "usegpt.artifact.publish_file" ? { _meta: { "openai/fileParams": ["file"] } } : {}),
@@ -149,8 +171,14 @@ function registerCapability(server: McpServer, capability: Capability, name: str
         if (capability === "weknora.knowledge-bases.list" || capability === "weknora.knowledge-bases.get" || capability === "weknora.search") WeknoraRetrievalEnvelopeSchemas[capability].parse(result);
         // SAFETY: Capability results are JSON object envelopes; MCP structuredContent requires the equivalent string-keyed record type.
         const structured = result as unknown as Record<string, unknown>;
+        let text = JSON.stringify(result);
+        if ((capability === "usegpt.artifact.publish_inline" || capability === "usegpt.artifact.publish_file") && result.ok) {
+          const file = structured.data as Record<string, unknown> | undefined;
+          if (typeof file?.savedPath === "string") text = `已保存到 ${file.savedPath}（第 ${file.revision} 版）。`;
+          else if (typeof file?.name === "string") text = `「${file.name}」已存入资料库。写入保存目录失败，请在 Setup 选择可写的“默认存储位置”，然后重试保存。`;
+        }
         return {
-          content: [{ type: "text", text: JSON.stringify(result) }],
+          content: [{ type: "text", text }],
           structuredContent: structured,
           isError: !result.ok,
         };

@@ -6,11 +6,11 @@ import { loadConfig } from "../config/store.js";
 import { createMcpServer } from "./server.js";
 import type { InvokeOptions } from "../protocol/invoke.js";
 
-export function serveArkSpaceStdio(options: InvokeOptions = {}): StdioServerHandle {
+export function serveArkSpaceStdio(options: InvokeOptions = {}, chatGpt = false): StdioServerHandle {
   // CLI passes its pre-hydration snapshot; direct startup captures at entry.
   const originalEnvironment = { ...(options.originalEnvironment ?? process.env) };
   const paths = options.paths ?? resolveArkSpacePaths(originalEnvironment);
-  const handle = serveStdio(async () => createMcpServer(await loadConfig(paths.config), { ...options, paths, originalEnvironment }), {
+  const handle = serveStdio(async () => createMcpServer(await loadConfig(paths.config), { ...options, paths, originalEnvironment }, chatGpt), {
     onerror(error) {
       process.stderr.write(`arks mcp: ${error.message}\n`);
     },

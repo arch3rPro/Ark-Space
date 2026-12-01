@@ -134,7 +134,11 @@ Failures use the same envelope and include a stable error kind, retryability, an
 
 ### UseGPT Artifact Hub
 
+UseGPT keeps versioned content in the private Hub. Publishing text or an attachment also writes a verified copy under the local owner's `connections.usegpt.saveDirectory`. The default is `~/Documents/ArkSpace`, or `Saved files` inside an explicitly supplied `ARKSPACE_HOME`. A named project groups its files in a folder. Publishing without a project uses the save root, and an optional relative `subdirectory` chooses a folder within that root. Files with different contents receive a numbered suffix on collision. The publish receipt includes `savedPath` on delivery or `fileSaveStatus: library-only` when the archive committed but delivery failed. Choose the default storage location in Setup. Changes apply to future saves.
+
 The UseGPT Artifact Hub design and implementation notes are documented in [UseGPT Artifact Hub](usegpt-artifact-hub.md) and [the implementation plan](usegpt-artifact-hub-implementation.md). The current branch implements the Hub, daemon, Tunnel, Project/Task/Artifact/Handoff flows, and MCP/CLI entries. The design document retains historical rationale; current behavior and supported operations are defined by the implementation and the canonical `skills/usegpt/` Skill.
+
+Tunnel client preparation is a local CLI/Setup concern, not a Protocol v1 capability. One shared resolver checks the explicit executable, versioned private installation and PATH without changing external permissions. Linux x64/ARM64 installation requires explicit consent, downloads pinned official bytes under a bounded deadline/size, verifies a pinned SHA-256, extracts only the executable into a temporary private directory and renames it into place; concurrent installs are fenced by a directory lock. Cancellation/failure cleans temporary state. macOS uses official Homebrew instructions; unsupported automatic-install platforms receive manual instructions. Setup opening/saving remains offline. The startup child reports classified errors over private IPC before detaching the caller, while a local supervisor reaps the client and redacts the control-plane key from logs. Startup, process liveness and verified ChatGPT connectivity remain separate evidence. See [installation](../INSTALL.md#usegpt-tunnel-client-current-source).
 
 ### Capability handlers
 

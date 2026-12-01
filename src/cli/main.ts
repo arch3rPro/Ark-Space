@@ -284,8 +284,8 @@ researchCommand
     }
   });
 
-program.command("mcp").description("Model Context Protocol transport").command("serve").description("Serve ArkSpace tools over stdio").action(() => {
-  serveArkSpaceStdio({ originalEnvironment });
+program.command("mcp").description("Model Context Protocol transport").command("serve").description("Serve ArkSpace tools over stdio").option("--chatgpt", "Use the ChatGPT app name and file tool names").action((options: { chatgpt?: boolean }) => {
+  serveArkSpaceStdio({ originalEnvironment }, options.chatgpt === true);
 });
 
 const useGptCommand = program.command("usegpt").description("UseGPT local Artifact Hub");

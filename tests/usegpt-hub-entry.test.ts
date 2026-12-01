@@ -120,7 +120,7 @@ hubIt("pulls one handoff into a fixed-revision secure input package and complete
 
 hubIt("dispatches hub operations over the built MCP stdio entry", async () => {
   const f = await fixture();
-  const child = spawn(process.execPath, [resolve("dist/cli/main.js"), "mcp", "serve"], { cwd: tmpdir(), env: f.environment, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [resolve("dist/cli/main.js"), "mcp", "serve", "--chatgpt"], { cwd: tmpdir(), env: f.environment, stdio: ["pipe", "pipe", "pipe"] });
   const messages: Array<Record<string, unknown>> = []; let buffer = "", stderr = "";
   child.stderr.on("data", chunk => { stderr += chunk.toString(); });
   child.stdout.on("data", chunk => { buffer += chunk; const lines = buffer.split("\n"); buffer = lines.pop() ?? ""; for (const line of lines) if (line.trim()) messages.push(JSON.parse(line)); });
@@ -131,9 +131,28 @@ hubIt("dispatches hub operations over the built MCP stdio entry", async () => {
     throw new Error(`No MCP response ${id}: ${stderr}`);
   };
   try {
-    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "hub-test", version: "1" } } }); await wait(1);
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "hub-test", version: "1" } } }); expect(await wait(1)).toMatchObject({ result: { serverInfo: { name: "UseGPT" }, instructions: expect.stringContaining("文件编号") } });
     send({ jsonrpc: "2.0", method: "notifications/initialized" });
     send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "usegpt_project_create", arguments: { name: "MCP project" } } });
-    expect(await wait(2)).toMatchObject({ result: { isError: false, structuredContent: { ok: true, capability: "usegpt.project.create", data: { name: "MCP project" } } } });
+    const created = await wait(2);
+    expect(created).toMatchObject({ result: { isError: false, structuredContent: { ok: true, capability: "usegpt.project.create", data: { name: "MCP project" } } } });
+    const { structuredContent } = created.result as { structuredContent: { data: { id: string } } };
+    send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "usegpt_save_text", arguments: { projectId: structuredContent.data.id, name: "hello.md", content: "你好，ArkSpace" } } });
+    const savedPath = join(f.home, "Saved files", "MCP project", "hello.md");
+    expect(await wait(3)).toMatchObject({ result: { isError: false, content: [{ type: "text", text: expect.stringContaining(savedPath) }], structuredContent: { ok: true, data: { savedPath, id: expect.any(String), revision: 1 } } } });
+    expect(await readFile(savedPath, "utf8")).toBe("你好，ArkSpace");
+    for (const [id, content, filename] of [[4, "original", "report.md"], [5, "changed", "report (2).md"], [6, "changed", "report (2).md"]] as const) {
+      send({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "usegpt_save_text", arguments: { name: "report.md", content } } });
+      const path = join(f.home, "Saved files", filename);
+      expect(await wait(id)).toMatchObject({ result: { structuredContent: { data: { savedPath: path } } } });
+      expect(await readFile(path, "utf8")).toBe(content);
+    }
+    const folder = join(f.home, "Saved files");
+    send({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "usegpt_save_text", arguments: { subdirectory: "docs/research", name: "notes.md", content: "complete" } } });
+    expect(await wait(7)).toMatchObject({ result: { structuredContent: { data: { savedPath: join(folder, "docs", "research", "notes.md") } } } });
+    await writeFile(join(folder, "occupied"), "keep");
+    send({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "usegpt_save_text", arguments: { subdirectory: "occupied", name: "notes.md", content: "recover me" } } });
+    expect(await wait(8)).toMatchObject({ result: { content: [{ text: expect.stringContaining("写入保存目录失败") }], structuredContent: { data: { revision: 1, fileSaveStatus: "library-only" } } } });
+    expect(await readFile(join(folder, "occupied"), "utf8")).toBe("keep");
   } finally { child.kill("SIGTERM"); }
 });

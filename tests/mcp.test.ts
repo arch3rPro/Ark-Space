@@ -58,8 +58,8 @@ describe("MCP stdio transport", () => {
       send(child, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
       const listed = await waitFor(messages, 2);
       const result = listed.result as { tools: Array<{ name: string; _meta?: Record<string, unknown>; annotations?: Record<string, unknown> }> };
-      expect(result.tools.find(tool => tool.name === "usegpt_artifact_publish_file")).toMatchObject({ _meta: { "openai/fileParams": ["file"] }, annotations: { readOnlyHint: false, openWorldHint: true } });
-      expect(result.tools.map(tool => tool.name)).toContain("usegpt_artifact_publish_inline");
+      expect(result.tools.find(tool => tool.name === "usegpt_artifact_publish_file")).toMatchObject({ title: "保存附件到 ArkSpace", description: expect.stringContaining("本地资源库"), _meta: { "openai/fileParams": ["file"] }, annotations: { readOnlyHint: false, openWorldHint: true } });
+      expect(result.tools.find(tool => tool.name === "usegpt_artifact_publish_inline")).toMatchObject({ title: "保存文字到 ArkSpace", description: expect.stringContaining("本地资源库") });
       expect(result.tools.map((tool) => tool.name)).toContain("browser_interact");
       expect(result.tools.map((tool) => tool.name)).toContain("monitor_create");
 

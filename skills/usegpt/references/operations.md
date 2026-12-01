@@ -8,18 +8,43 @@
 arks setup usegpt
 ```
 
-To configure and start both background services in one run, use:
+配置和官方客户端都已准备好时，可用一条命令启动两个服务：
 
 ```bash
 arks setup usegpt --start
 ```
 
-填写 Tunnel ID、Artifact Hub 数据目录，并保存 API key。不要把 API key 放进提示词、任务内容、Artifact 或 Handoff。
+在 ChatGPT 配置应用时，建议名称填写 `UseGPT`。已有应用显示的名称由 ChatGPT 的应用配置管理。对话里可以说“把刚才的报告存到 ArkSpace”。
+
+填好 Tunnel ID、Artifact Hub 数据目录和 API key 后，可以在“默认存储位置”选择一个本机目录。后续报告和附件按原名写入那里，也可以在 ChatGPT 对话中指定该位置下的子目录。若有同名但内容不同的文件，会在新文件名后加 `(2)` 等序号。不要把 API key 放进提示词、任务内容、Artifact 或 Handoff。
 
 
 ```bash
 arks usegpt status --json
 ```
+
+## 客户端准备
+
+当前源码会按顺序检查 `USEGPT_TUNNEL_CLIENT` 指定的绝对路径、ArkSpace 私有 tools 目录和系统 `PATH`。显式路径无效时会报错，不会改用其他客户端，也不会修改外部文件权限。
+
+在 `arks setup usegpt` 填好配置后选择 Tunnel 行。Linux x64/ARM64 缺少客户端时，界面显示官方来源、固定版本和安装位置，默认取消；确认后下载、校验 SHA-256、安装并继续启动。打开页面和保存配置不下载。下载时会显示已接收的 MiB 和耗时，服务器提供总大小时还会显示百分比。按 Esc 或点击取消操作可中止下载。失败或取消后，回到同一页面选择 Tunnel 即可重试。
+
+如需明确授权非交互安装：
+
+```bash
+arks usegpt tunnel install --confirm
+arks usegpt tunnel start
+```
+
+不带 `--confirm` 的 install 不下载。`setup usegpt --start` 和 `tunnel start` 只启动已有客户端，缺失时会引导进入 Setup。安装固定为官方 `v0.0.21`，从 `persistent.oaistatic.com` 下载官方 runtime 压缩包（x64 8.20 MiB，ARM64 7.35 MiB），SHA-256 取自[官方版本校验清单](https://persistent.oaistatic.com/tunnel-client/v0.0.21/SHA256SUMS.txt)。客户端安装在 ArkSpace 配置根目录下的 `tools/tunnel-client-0.0.21-<platform>-<arch>/`，不需要 sudo，也不修改 PATH。支持分段的服务器最多并行传输四段。下载连续两分钟无数据或总耗时达到三十分钟时超时，大小上限为 160 MiB。
+
+macOS 按官方推荐使用 Homebrew（需先获得环境变更授权）：
+
+```bash
+brew install openai/tools/tunnel-client
+```
+
+其他平台从 [官方发布页](https://github.com/openai/tunnel-client/releases) 获取适用客户端，解压后将 `USEGPT_TUNNEL_CLIENT` 设置为其绝对路径。Setup 会显示该平台的安装指引，不会下载不匹配的文件。不要绕过 macOS Gatekeeper。
 
 ## 2. 启动服务
 
@@ -39,7 +64,9 @@ arks usegpt tunnel status
 
 两者都显示 `running: true` 才继续让 ChatGPT 发布结果。
 
-如果 Tunnel 没有启动，先确认配置，再重试：
+如果 Tunnel 没有启动，先检查启动返回的 `error.code` 和 UseGPT 页面内结果。`client_missing` 表示需要安装；`client_invalid` / `client_spawn_failed` 表示路径、执行权限或平台不匹配；`client_exited` 表示客户端启动即退出，应检查日志；`startup_timeout` 表示启动等待超时，重试前先检查状态。错误结果不回显客户端原始输出。
+
+确认配置与客户端后再重试：
 
 ```bash
 arks setup usegpt
@@ -94,6 +121,21 @@ arks usegpt handoff list --project-id <project-id> --json
 再按接收者领取或运行配置好的 Agent worker。Handoff 中的 `artifactRefs` 是固定输入，必须使用其中的 `artifactId + revision`，不能替换成最新版本。
 
 Handoff 完成只表示 Agent 交付已写回 Hub，不代表业务 Task 自动完成。业务确认后再完成 Task。
+
+## 按需交给另一个 Agent
+
+本地 Agent 可以直接阅读结果。需要让指定接收者领取后续任务时，再创建 Handoff：
+
+```bash
+arks usegpt handoff create --project-id <project-id> --task-id <task-id> --to agent:next --instruction "Review the report" --artifact-refs '[{"artifactId":"<artifact-id>","revision":1}]' --json
+arks usegpt handoff pull --to agent:next --json
+```
+
+把领取回执里的 `data.inputPath` 交给接收者。完成或失败时携带该文件中的 `claimToken` 和 `generation`。领取结果不明时先检查状态，避免重复执行。创建交接记录后，接收者需要主动领取，或由已配置的 worker 处理。
+
+## 清理项目或任务
+
+用 `arks usegpt delete preview --task-id <task-id> --json` 检查影响范围。逻辑删除的任务可以通过 `arks usegpt task restore <task-id> --json` 恢复。永久清除需要用户明确确认预览范围，仍有引用的共享文件会保留。
 
 ## 异常处理：先诊断，再操作
 

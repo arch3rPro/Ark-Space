@@ -71,7 +71,7 @@ These commands apply to Skills tracked by the installer, not just ArkSpace. Back
 | [`monitor`](skills/monitor/SKILL.md) | Manage recurring searches and site-change checks beyond the current session. |
 | [`weknora`](skills/weknora/SKILL.md) | Search, import, and answer questions over a WeKnora knowledge base through its REST API. |
 | [`x-search`](skills/x-search/SKILL.md) | Read X posts, threads, profiles and timelines through your own Nitter instance. |
-| [`usegpt`](skills/usegpt/SKILL.md) | Publish and consume ChatGPT outputs through the local Artifact Hub. |
+| [`usegpt`](skills/usegpt/SKILL.md) | Save ChatGPT reports and attachments by name in a local folder selected in `arks setup usegpt`. Set the default storage location in `arks setup usegpt` and ask ChatGPT to save to a subfolder such as `docs/research`. |
 | [`gh-repo`](skills/gh-repo/SKILL.md) | Analyze GitHub project architecture, maturity, and borrowing tradeoffs with revision-pinned source evidence; inspect supporting issues/PRs. |
 
 `notes` is guidance plus one Skill-local lint script: drafting needs no tools, and only the lint step needs Node.js 20+. It needs no `arks` CLI, network, credentials, or sibling Skills, and works with any delivery target (local directory, Obsidian, WeKnora); it skips linking and indexing when the target lacks them.
@@ -168,6 +168,8 @@ Setup currently has six menu entries: Search, Social media, Knowledge, Tools, Se
 Build the checkout as described in [INSTALL.md](INSTALL.md#source-development), then run `node dist/cli/main.js setup` (or append `exa`, `tavily`, `firecrawl`, or `searxng`) without replacing your global installation. Existing credential preview, environment precedence, ownership guards, narrow per-instance CIDR consent, live-test consent, cancellation, and terminal restoration remain as specified in the setup contract.
 
 Current source also shares local readiness between Setup and `doctor`, excludes disabled/cooling credentials from scheduling readiness, and supports `node dist/cli/main.js doctor --service <id> --json` for any of the seven services. Connection-only installations can pass their own readiness check. These are local checks, not live validation; UseGPT additionally checks its local Hub/Tunnel processes. Esc cancels active connection verification or service-command waits, and interrupted service changes require a status recheck. These additions have not been published; see [installation and readiness](INSTALL.md#readiness-and-optional-live-tests). Empty standalone setup also offers a Cancel-default goal chooser (`g` reopens it); service pages explain capability coverage and the next step. Goal selection only navigates and does not configure or contact a service.
+
+The current source also checks the official UseGPT Tunnel client before starting. If it is missing on Linux x64/ARM64, selecting Tunnel in Setup offers a Cancel-default, SHA-256-verified installation of pinned v0.0.21 and then starts the service. macOS uses the official Homebrew tap; other platforms receive manual instructions. Opening Setup stays offline. See [Tunnel client preparation](INSTALL.md#usegpt-tunnel-client-current-source).
 
 Current limits:
 

@@ -41,7 +41,7 @@ try {
     });
   };
   const child = spawn(client, [
-    "run", "--mcp.command", `${JSON.stringify(process.execPath)} ${JSON.stringify(resolve(root, "dist/cli/main.js"))} mcp serve`,
+    "run", "--mcp.command", `${JSON.stringify(process.execPath)} ${JSON.stringify(resolve(root, "dist/cli/main.js"))} mcp serve --chatgpt`,
     "--log.level=info", "--log.format=struct-text",
   ], {
     env: {
