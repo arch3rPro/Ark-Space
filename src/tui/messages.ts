@@ -249,6 +249,14 @@ const TABLE: Record<string, readonly [string, string]> = {
   rowRemoveConn: ["移除连接", "Remove connection"],
 
   // UseGPT configuration and service controls.
+  remoteLibrary: ["远程读取", "Remote library access"],
+  remoteDetails: ["监听 {listen}\nAgent 地址 {url}\n已授权 {agents}\n令牌允许读取整个 UseGPT 资料库。", "Listener {listen}\nAgent URL {url}\nAuthorized {agents}\nTokens grant read access to the entire UseGPT library."],
+  remote_verify: ["检查本机监听", "Check local listener"], remote_copy: ["复制连接模板", "Copy connection template"], remoteVerified: ["本机读取服务已响应。其他主机请用 Agent 连接地址验证。", "Local read service responded. Test the Agent URL on the remote host."],
+  remote_start: ["启动读取服务", "Start read service"], remote_stop: ["停止读取服务", "Stop read service"],
+  remote_host: ["设置监听 IP", "Set listen IP"], remote_port: ["设置监听端口", "Set listen port"], remote_url: ["设置 Agent 连接地址", "Set Agent URL"],
+  remote_issue: ["创建令牌并复制连接配置", "Create token and copy connection config"], remote_revoke: ["撤销 Agent 授权", "Revoke Agent access"], remoteRevoke: ["选择要撤销的 Agent", "Choose Agent to revoke"],
+  remote_form_host: ["监听 IP（如 127.0.0.1）", "Listen IP (e.g. 127.0.0.1)"], remote_form_port: ["监听端口", "Listen port"], remote_form_url: ["Agent 可达的完整 /mcp 地址", "Reachable Agent URL ending in /mcp"], remote_form_issue: ["新 Agent 名称（保存时复制含令牌的配置）", "New Agent name (save to copy config with token)"],
+  remoteCopied: ["已向终端剪贴板发送连接配置，可粘贴到 Agent。", "Connection config sent to the terminal clipboard. Paste it into the Agent."], remoteSaved: ["远程读取设置已更新。", "Remote library access updated."],
   filesDirectory: ["默认存储位置", "Default storage location"],
   rowUseGptTunnel: ["Tunnel ID", "Tunnel ID"], rowUseGptDir: ["数据目录", "Data directory"], rowUseGptKey: ["API 密钥", "API key"], rowRestoreUseGpt: ["恢复配置", "Restore configuration"],
   usegptRestoreConsent: ["清除 Tunnel ID、数据目录配置项和连接引用。\n不删除目录、产物文件或本地密钥。\n不会停止进程；自定义目录的进程请先停止。", "Clear saved Tunnel ID, data path and binding.\nKeep directories, artifact files and local keys.\nProcesses are NOT stopped. Stop them first if\nusing a custom directory, before clearing its path."],

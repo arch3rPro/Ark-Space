@@ -555,7 +555,29 @@ def run(entry):
             session.send('\r\x13')
             session.wait('UseGPT configuration saved')
             check('named file directory is writable and independent of private data', os.path.isdir(save_dir) and json.loads((home / 'config.json').read_text())['connections']['usegpt']['saveDirectory'] == save_dir)
-            session.send('\x1b[A' * 2)       # API key row
+            session.send('\x1b[B\r')         # Remote library access
+            session.wait('Set Agent URL')
+            session.send('\x1b[B' * 2 + '\r')
+            session.wait('Reachable Agent URL')
+            session.send('https://example.test/mcp\r\x13')
+            session.wait('Remote library access updated')
+            session.send('\r')
+            session.wait('https://example.test/mcp')
+            session.send('\x1b[B' * 5 + '\r')
+            session.wait('New Agent name')
+            session.send('Reader B\r\x13')
+            session.wait('terminal clipboard')
+            access_path = home / 'usegpt-library-access.json'
+            agents = json.loads(access_path.read_text())['agents']
+            check('remote reader gets a named digest and URL separately from listener', len(agents) == 1 and agents[0]['name'] == 'Reader B' and len(agents[0]['digest']) == 64 and 'Bearer' not in access_path.read_text())
+            session.send('\r')
+            session.wait('Reader B')
+            session.send('\x1b[B' * 6 + '\r')
+            session.wait('Choose Agent to revoke')
+            session.send('\x1b[B\r')
+            session.wait('Remote library access updated')
+            check('revocation removes just the selected reader', json.loads(access_path.read_text())['agents'] == [])
+            session.send('\x1b[A' * 3)       # API key row
             session.send('e')
             session.wait('UseGPT API key')
             session.send(KEY)                   # secret form opens mid-typing

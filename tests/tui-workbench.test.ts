@@ -647,7 +647,7 @@ describe("P4 connection pages", () => {
     expect(s.state.weknora).toBeNull();
     expect(s.state.usegpt?.configured).toBe(false);
     expect(rowCount({ ...loaded(), page: "knowledge" as const, context: 4, weknora: null })).toBe(5);
-    expect(rowCount({ ...loaded(), page: "tools" as const, context: 5 })).toBe(8);
+    expect(rowCount({ ...loaded(), page: "tools" as const, context: 5 })).toBe(9);
   });
 });
 

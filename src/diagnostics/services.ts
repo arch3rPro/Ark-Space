@@ -6,12 +6,15 @@ import { resolveWeknoraConnection } from "../config/weknora.js";
 import { resolveNitterConnection } from "../config/nitter.js";
 import { USEGPT_API_KEY_VARIABLE } from "../config/schema.js";
 import type { ArkSpacePaths } from "../config/paths.js";
+import { libraryAccess } from "../usegpt/library-access.js";
+import { libraryRuntime } from "../usegpt/library-service.js";
 import { defaultSaveDirectory } from "../usegpt/save-directory.js";
 import { PROVIDER_IDS, type ProviderId } from "../protocol/types.js";
 import { diagnoseUseGpt } from "../usegpt/services.js";
 
 export type ConnectionId = "weknora" | "nitter" | "usegpt";
 export interface UseGptStatus {
+  remote?: { running: boolean; host: string; port: number; url: string; agents: string[] };
   client?: Awaited<ReturnType<typeof diagnoseUseGpt>>["client"];
   configured: boolean; daemonRunning: boolean; tunnelRunning: boolean; issues: string[];
   tunnelId?: string | undefined; dataDir?: string | undefined; saveDirectory?: string;
@@ -52,6 +55,7 @@ export async function getConnections(paths: ArkSpacePaths, environment: NodeJS.P
         loadConfig(paths.config), loadCredentialStore(paths.credentials),
         diagnoseUseGpt({ ...environment, ARKSPACE_HOME: paths.home }),
       ]);
+      const [remote, runtime] = await Promise.all([libraryAccess(paths.home), libraryRuntime(paths.home)]);
       const ug = config.connections?.usegpt;
       const savedKey = store.values[USEGPT_API_KEY_VARIABLE] !== undefined;
       const external: unknown = environment[USEGPT_API_KEY_VARIABLE];
@@ -59,6 +63,7 @@ export async function getConnections(paths: ArkSpacePaths, environment: NodeJS.P
         ? (typeof external === "string" && validateCredentialValue(external) ? "environment" : "invalid")
         : savedKey ? "file" : "missing";
       return {
+        remote: { running: Boolean(runtime), host: runtime?.host ?? remote.host, port: runtime?.port ?? remote.port, url: remote.url ?? "", agents: remote.agents.map(agent => agent.name) },
         client: d.client, configured: d.configured, daemonRunning: d.daemonRunning, tunnelRunning: d.tunnelRunning, issues: d.issues,
         tunnelId: ug?.tunnelId, dataDir: ug?.dataDir, saveDirectory: ug?.saveDirectory ?? defaultSaveDirectory(environment), keySource, savedKey,
         sharedProviders: PROVIDER_IDS.filter(id => config.providers[id]?.keyRefs.some(ref => ref === `env:${USEGPT_API_KEY_VARIABLE}`)),

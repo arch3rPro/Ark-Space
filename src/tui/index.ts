@@ -269,6 +269,11 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
       case "nitterRemove": dispatch({ type: "notice", text: msg(state.lang, "nitterRemoved") }); break;
       case "wekKeyRemove": dispatch({ type: "notice", text: msg(state.lang, "connectionKeyRemoved") }); break;
       case "wekRemove": dispatch({ type: "notice", text: msg(state.lang, "wekRemoved") }); break;
+      case "remoteLibrary": {
+        if (result.clipboardConfig) terminal.write(`\x1b]52;c;${Buffer.from(result.clipboardConfig).toString("base64")}\x07`);
+        dispatch({ type: "notice", text: msg(state.lang, result.clipboardConfig ? "remoteCopied" : op.action === "verify" ? "remoteVerified" : "remoteSaved") });
+        break;
+      }
       case "usegptSave": dispatch({ type: "notice", text: msg(state.lang, "usegptConfigSaved") }); break;
       case "usegptKey":
         dispatch({ type: "formDone" });

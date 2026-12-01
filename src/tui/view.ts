@@ -424,6 +424,7 @@ function maskedPartial(value: string): string {
 
 // ---------------- form page ----------------
 function formTitleKey(form: NonNullable<State["form"]>): string {
+  if (form.intent === "remoteField") return `remote_form_${form.reference}`;
   return form.intent === "key" ? (form.reference ? "formTitleEdit" : "formTitleAdd")
     : form.intent === "instAdd" ? "formInstAdd" : form.intent === "instEdit" ? "formInstEdit"
     : form.intent === "cidrAdd" || form.intent === "cidrEdit" ? "formCidr"
@@ -582,6 +583,7 @@ function usegptLines(state: State, width: number): string[] {
     [msg(state.lang, "rowUseGptKey"), keyText],
     [msg(state.lang, "rowRestoreUseGpt"), msg(state.lang, "usegptRestoreHint")],
     [msg(state.lang, "filesDirectory"), u?.saveDirectory ?? ""],
+    [msg(state.lang, "remoteLibrary"), processStatus(state, u?.remote?.running)],
   ], note);
 }
 

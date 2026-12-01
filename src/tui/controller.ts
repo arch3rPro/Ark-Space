@@ -59,7 +59,7 @@ export interface FormState {
   caret?: number;            // grapheme offset; absent means end of the draft
   original?: string;         // prefilled value of an edit form; Esc discards silently while draft still equals it
   typing: boolean;           // Enter starts editing, Enter commits, Esc reverts
-  intent: "key" | "instAdd" | "instEdit" | "cidrAdd" | "cidrEdit" | "wekUrl" | "wekKey" | "wekKb" | "nitterUrl" | "nitterKey" | "usegptTunnel" | "usegptDir" | "usegptFiles" | "usegptKey";
+  intent: "remoteField" | "key" | "instAdd" | "instEdit" | "cidrAdd" | "cidrEdit" | "wekUrl" | "wekKey" | "wekKb" | "nitterUrl" | "nitterKey" | "usegptTunnel" | "usegptDir" | "usegptFiles" | "usegptKey";
   field: "secret" | "url" | "cidr" | "text";
   pending?: { url: string; oldUrl?: string | undefined }; // cidr second step carries the staged endpoint
   current?: CurrentValue | undefined; // masked current value of an edited key; Ctrl-R reveals it
@@ -131,6 +131,7 @@ export type Op =
   | { kind: "nitterKeyRemove" }
   | { kind: "wekKeyRemove" }
   // P6 connection parity writes (port of the retired v1 shells)
+  | { kind: "remoteLibrary"; action: "verify" | "copy" | "start" | "stop" | "host" | "port" | "url" | "issue" | "revoke"; value?: string }
   | { kind: "usegptSave"; field: "tunnelId" | "dataDir" | "saveDirectory"; value: string }
   | { kind: "usegptKey"; secret: string; replaceSavedKey?: boolean }
   | { kind: "usegptKeyRemove" }
@@ -316,6 +317,14 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
       const picked = modal.items[modal.cursor] ?? modal.items[0]!;
       const closed: State = { ...state, modal: null };
       switch (modal.tag) {
+        case "remoteLibrary": {
+          const action = picked.value;
+          if (action === "start" || action === "stop" || action === "verify" || action === "copy") return { state: closed, effects: [{ type: "op", op: { kind: "remoteLibrary", action } }] };
+          if (action === "revoke") return { state: { ...closed, modal: { kind: "choose", tag: "remoteRevoke", cursor: 0, title: msg(state.lang, "remoteRevoke"), items: [{ value: "", label: msg(state.lang, "keyBack") }, ...(state.usegpt?.remote?.agents ?? []).map(name => ({ value: name, label: name }))] } }, effects: [] };
+          if (["issue", "url", "port", "host"].includes(action)) return { state: withForm(closed, { provider: "usegpt", reference: action, draft: "", typing: true, intent: "remoteField", field: "text" }), effects: [] };
+          return { state: closed, effects: [] };
+        }
+        case "remoteRevoke": return { state: closed, effects: picked.value ? [{ type: "op", op: { kind: "remoteLibrary", action: "revoke", value: picked.value } }] : [] };
         case "setup-goal": {
           const goal = SETUP_GOALS.find(item => item.id === picked.value);
           if (!goal) return { state: closed, effects: [] };
@@ -827,6 +836,11 @@ function formSaveEvent(state: State, form: FormState): { state: State; effects: 
     case "usegptTunnel":
       if (!/^tunnel_[A-Za-z0-9_-]{8,128}$/.test(draft)) return notice(state, msg(state.lang, "usegptTunnelInvalid"), true);
       return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "usegptSave", field: "tunnelId", value: draft } }] };
+    case "remoteField": {
+      const action = form.reference;
+      if (action !== "issue" && action !== "url" && action !== "host" && action !== "port") return { state, effects: [] };
+      return { state: { ...state, form: null, mode: "browse" }, effects: [{ type: "op", op: { kind: "remoteLibrary", action, value: draft } }] };
+    }
     case "usegptFiles":
     case "usegptDir":
       if (!isAbsolute(draft) || /[\u0000-\u001f\u007f]/.test(draft) || draft.split(/[\\/]+/).includes("..")) return notice(state, msg(state.lang, "usegptDirInvalid"), true);
@@ -914,6 +928,11 @@ function connectionEnterRaw(state: State): { state: State; effects: Effect[] } {
     case 3: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptTunnel", field: "text", ...(u?.tunnelId ? { previous: u.tunnelId } : {}) }), effects: [] };
     case 4: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptDir", field: "text", ...(u?.dataDir ? { previous: u.dataDir } : {}) }), effects: [] };
     case 5: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptKey", field: "secret" }), effects: [] };
+    case 8: {
+      const remote = u?.remote;
+      const actions = [remote?.running ? "stop" : "start", "url", "host", "port", "issue", "revoke", "copy", "verify"];
+      return { state: { ...state, modal: { kind: "choose", title: msg(state.lang, "remoteLibrary"), note: msg(state.lang, "remoteDetails", { listen: `${remote?.host ?? "127.0.0.1"}:${remote?.port ?? 8787}`, url: remote?.url || "-", agents: remote?.agents.join(", ") || "-" }), items: [{ value: "cancel", label: msg(state.lang, "keyBack") }, ...actions.map(value => ({ value, label: msg(state.lang, `remote_${value}`) }))], cursor: 0, tag: "remoteLibrary" } }, effects: [] };
+    }
     case 7: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptFiles", field: "text", ...(u?.saveDirectory ? { previous: u.saveDirectory } : {}) }), effects: [] };
     case 6: return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "rowRestoreUseGpt"), note: msg(state.lang, "usegptRestoreConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-unlink" } }, effects: [] };
     default: return { state, effects: [] };
