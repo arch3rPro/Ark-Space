@@ -1,7 +1,7 @@
 interface:
   display_name: "UseGPT"
   short_description: "Use a saved ChatGPT report or file in your local project"
-  default_prompt: Use $usegpt to save the research report we just finished to ArkSpace and tell me where I can open it.
+  default_prompt: "Use $usegpt to save the research report we just finished to ArkSpace and tell me where I can open it."
   icon_small: "./assets/icon.svg"
   icon_large: "./assets/icon.svg"
 
