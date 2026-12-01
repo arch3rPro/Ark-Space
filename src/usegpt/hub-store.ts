@@ -147,9 +147,20 @@ export class UseGptHubStore {
     // SAFETY: explicit project projection returns the HubProject field set.
     return this.transaction(() => this.createProjectRow({ name, description })) as unknown as HubProject;
   }
-  private createProjectRow(input: Row): Row {
+  private readonly inboxId = "project_00000000-0000-4000-8000-000000000001";
+  publishProject(input: Row): string {
+    if (typeof input.projectId === "string") return input.projectId;
+    if (typeof input.taskId === "string") return String(this.task(input.taskId).projectId);
+    if (typeof input.artifactId === "string") return String(this.artifact(input).projectId);
+    this.transaction(() => {
+      if (!this.get("SELECT 1 FROM projects WHERE id=?", this.inboxId)) this.createProjectRow({ name: "Inbox" }, this.inboxId);
+    });
+    return this.inboxId;
+  }
+  saveFolder(project: Row): string | null { return project.id === this.inboxId ? null : String(project.name); }
+  private createProjectRow(input: Row, projectId: string = `project_${randomUUID()}`): Row {
     const name = text(input, "name"), description = text(input, "description", 8_000, "");
-    const projectId = `project_${randomUUID()}`, stamp = now();
+    const stamp = now();
     this.run("INSERT INTO projects(id,name,description,status,created_at,updated_at) VALUES(?,?,?,'active',?,?)", projectId, name, description, stamp, stamp);
     this.event("project.created", projectId, projectId);
     return this.project(projectId);

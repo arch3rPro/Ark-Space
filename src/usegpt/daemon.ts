@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, closeSync, lstatSync, mkdirSync, openSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, chmodSync, closeSync, lstatSync, mkdirSync, openSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, resolve } from "node:path";
 import { executeUseGpt } from "../capabilities/usegpt.js";
+import { resolveArkSpacePaths } from "../config/paths.js";
+import { loadConfig } from "../config/store.js";
 import { defaultConfig } from "../config/schema.js";
 import { MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES } from "./contracts.js";
 
@@ -98,7 +100,15 @@ export async function createUseGptDaemon(dataDir = DEFAULT_DATA_DIR): Promise<Us
             result = { ok: true };
             socket.end(`${JSON.stringify(result)}\n`, () => { void close().catch(reportShutdownError); });
             return;
-          } else result = await executeUseGpt(value, paths, process.env, controller.signal);
+          } else {
+            let requestPaths = paths;
+            if (value && typeof value === "object" && "capability" in value && (value.capability === "usegpt.artifact.publish_inline" || value.capability === "usegpt.artifact.publish_file")) {
+              const configuredPaths = resolveArkSpacePaths();
+              const connection = existsSync(configuredPaths.config) ? (await loadConfig(configuredPaths.config)).connections?.usegpt : undefined;
+              if (connection?.enabled && resolve(connection.dataDir ?? DEFAULT_DATA_DIR) === files.root) requestPaths = configuredPaths;
+            }
+            result = await executeUseGpt(value, requestPaths, process.env, controller.signal);
+          }
           const response = JSON.stringify(result);
           if (Buffer.byteLength(response) > MAX_RESPONSE_BYTES) throw new Error("Daemon response exceeds limit.");
           if (!socket.destroyed) socket.end(`${response}\n`);

@@ -12,6 +12,7 @@ export const UseGptConfigSchema = z.object({
   tunnelId: z.string().regex(/^tunnel_[A-Za-z0-9_-]{8,128}$/).optional(),
   apiKeyRef: z.literal(`env:${USEGPT_API_KEY_VARIABLE}`).optional(),
   dataDir: AbsolutePathSchema.optional(),
+  saveDirectory: AbsolutePathSchema.optional(),
   // Legacy CDP fields are load-compatible only and are not used by the new Hub.
   cdpUrl: z.string().max(256).refine(isLoopbackEndpoint, "Use a loopback HTTP origin, e.g. http://127.0.0.1:9222").optional(),
   serviceUrl: z.string().max(256).refine(isLoopbackEndpoint, "Use a loopback HTTP origin (or an SSH local forward)").optional(),

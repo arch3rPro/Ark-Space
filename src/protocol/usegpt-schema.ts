@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from "./types.js";
 
 const Id = z.string().trim().min(1).max(160).regex(/^[A-Za-z0-9_-]+$/);
 const Name = z.string().trim().min(1).max(255);
+const Subdirectory = z.string().trim().min(1).max(512).regex(/^(?!\.)(?:[^/\\<>:"|?*\u0000-\u001f\u007f]+)(?:\/(?!\.)[^/\\<>:"|?*\u0000-\u001f\u007f]+)*$/).optional();
 const Limit = z.number().int().min(1).max(100).default(20);
 const Offset = z.number().int().min(0).max(1_000_000).default(0);
 const EventCursor = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).default(0);
@@ -39,8 +40,8 @@ const HubSchemas = {
   "usegpt.task.delete": z.object({ taskId: Id, confirmed: Confirmed }).strict(),
   "usegpt.task.restore": z.object({ taskId: Id }).strict(),
   "usegpt.task.purge": z.object({ taskId: Id, confirmed: Confirmed, planToken: Id.optional() }).strict(),
-  "usegpt.artifact.publish_inline": z.object({ projectId: Id, taskId: Id.optional(), artifactId: Id.optional(), name: Name, kind: z.string().trim().min(1).max(64).default("document"), mediaType: z.string().trim().min(1).max(128).default("text/plain"), content: z.string().max(1_048_576), idempotencyKey: Id.optional() }).strict(),
-  "usegpt.artifact.publish_file": z.object({ projectId: Id, taskId: Id.optional(), artifactId: Id.optional(), name: Name, kind: z.string().trim().min(1).max(64).default("document"), mediaType: z.string().trim().min(1).max(128).optional(), file: UseGptHostFileSchema, idempotencyKey: Id.optional() }).strict(),
+  "usegpt.artifact.publish_inline": z.object({ subdirectory: Subdirectory, projectId: Id.optional(), taskId: Id.optional(), artifactId: Id.optional(), name: Name, kind: z.string().trim().min(1).max(64).default("document"), mediaType: z.string().trim().min(1).max(128).default("text/plain"), content: z.string().max(1_048_576), idempotencyKey: Id.optional() }).strict(),
+  "usegpt.artifact.publish_file": z.object({ subdirectory: Subdirectory, projectId: Id.optional(), taskId: Id.optional(), artifactId: Id.optional(), name: Name, kind: z.string().trim().min(1).max(64).default("document"), mediaType: z.string().trim().min(1).max(128).optional(), file: UseGptHostFileSchema, idempotencyKey: Id.optional() }).strict(),
   "usegpt.artifact.list": z.object({ projectId: Id, taskId: Id.optional(), limit: Limit, offset: Offset }).strict(),
   "usegpt.artifact.describe": z.object({ artifactId: Id, taskId: Id.optional(), projectId: Id.optional(), revision: z.number().int().positive().optional() }).strict(),
   "usegpt.artifact.read": z.object({ artifactId: Id, taskId: Id.optional(), projectId: Id.optional(), revision: z.number().int().positive().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(4).max(100_000).default(20_000) }).strict(),

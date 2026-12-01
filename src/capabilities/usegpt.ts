@@ -1,3 +1,5 @@
+import { saveNamedFile } from "../usegpt/named-files.js";
+import { defaultSaveDirectory } from "../usegpt/save-directory.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -45,11 +47,13 @@ export async function executeUseGpt(request: unknown, paths: ArkSpacePaths, _env
     return useGptFailure(capability, "unsupported", "Legacy ChatGPT browser execution is unsupported. Use project.create, task.create, and artifact.publish_inline with the Artifact Hub.");
   }
   if (!supportsUseGptHub()) return useGptFailure(capability, "runtime-unsupported", "Artifact Hub requires Node.js 22.13.0 or newer.");
+  let saveDirectory: string;
   let dataDir: string;
   try {
     const config = await loadConfig(paths.config);
     const connection = config.connections?.usegpt;
     if (!connection?.enabled || config.tools[capability]?.enabled === false) return useGptFailure(capability, "config", "Enable UseGPT and this capability in ArkSpace configuration.");
+    saveDirectory = connection.saveDirectory ?? defaultSaveDirectory(_environment);
     dataDir = connection.dataDir ?? join(homedir(), ".arkspace", "usegpt");
   } catch { return useGptFailure(capability, "config", "Invalid Artifact Hub configuration."); }
   let store: UseGptHubStore | undefined;
@@ -58,10 +62,22 @@ export async function executeUseGpt(request: unknown, paths: ArkSpacePaths, _env
     const { UseGptHubStore } = await import("../usegpt/hub-store.js");
     store = await UseGptHubStore.open(dataDir);
     if (capability === "usegpt.connection.status") return useGptSuccess(capability, { ready: true, storage: "local", browserExecution: "unsupported" });
+    const finishSave = async (file: Record<string, unknown>) => {
+      try {
+        const project = await store!.execute("project.get", { projectId: file.projectId });
+        const savedPath = await saveNamedFile(store!, saveDirectory, file, store!.saveFolder(project), signal, typeof input.subdirectory === "string" ? input.subdirectory : undefined);
+        return useGptSuccess(capability, { ...file, savedPath });
+      } catch {
+        return useGptSuccess(capability, { ...file, fileSaveStatus: "library-only" }, ["File archived. Choose a writable default storage location in Setup, then retry saving."]);
+      }
+    };
+    if (capability === "usegpt.artifact.publish_inline") {
+      return await finishSave(await store.execute("artifact.publish_inline", { ...input, projectId: store.publishProject(input) }));
+    }
     if (capability === "usegpt.artifact.publish_file") {
       const { file, ...metadata } = UseGptInputSchemas[capability].parse(input);
-      return useGptSuccess(capability, await publishHostFile(store, {
-        projectId: metadata.projectId, name: metadata.name, kind: metadata.kind,
+      return await finishSave(await publishHostFile(store, {
+        projectId: store.publishProject(metadata), name: metadata.name, kind: metadata.kind,
         ...(metadata.taskId === undefined ? {} : { taskId: metadata.taskId }),
         ...(metadata.artifactId === undefined ? {} : { artifactId: metadata.artifactId }),
         ...(metadata.mediaType === undefined ? {} : { mediaType: metadata.mediaType }),

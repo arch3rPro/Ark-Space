@@ -23,7 +23,7 @@ async function fixture() {
   const config = defaultConfig(); config.connections = { usegpt: { enabled: true, dataDir: join(home, "hub") } };
   await writeFile(join(home, "config.json"), JSON.stringify(config));
   const paths = resolveArkSpacePaths({ ARKSPACE_HOME: home });
-  const call = (capability: keyof typeof UseGptInputSchemas, input: Record<string, unknown>) => invokeCapability(capability, { protocolVersion: 1, capability, input }, { paths }) as Promise<{ ok: boolean; data?: Record<string, unknown>; error?: { kind: string } }>;
+  const call = (capability: keyof typeof UseGptInputSchemas, input: Record<string, unknown>) => invokeCapability(capability, { protocolVersion: 1, capability, input }, { paths, environment: { ARKSPACE_HOME: home } }) as Promise<{ ok: boolean; data?: Record<string, unknown>; error?: { kind: string } }>;
   const project = await call("usegpt.project.create", { name: "Host files" });
   const publish = (file: unknown, extra = {}) => call("usegpt.artifact.publish_file", { projectId: project.data!.id, name: "report.csv", file, ...extra });
   return { home, paths, call, project, publish };
