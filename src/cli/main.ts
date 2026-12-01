@@ -284,11 +284,28 @@ researchCommand
     }
   });
 
-program.command("mcp").description("Model Context Protocol transport").command("serve").description("Serve ArkSpace tools over stdio").option("--chatgpt", "Use the ChatGPT app name and file tool names").action((options: { chatgpt?: boolean }) => {
+program.command("mcp").description("Model Context Protocol transport").command("serve").description("Serve ArkSpace tools over stdio").option("--chatgpt", "Use the ChatGPT app name and file tool names")
+  .option("--transport <type>", "stdio or http", "stdio").option("--host <ip>", "HTTP listen IP").option("--port <port>", "HTTP listen port")
+  .action(async (options: { chatgpt?: boolean; transport: string; host?: string; port?: string }) => {
+  if (options.transport === "http") {
+    const { runLibrary } = await import("../usegpt/library-service.js");
+    await runLibrary(originalEnvironment, operationController.signal, options.host, options.port === undefined ? undefined : Number(options.port));
+    return;
+  }
+  if (options.transport !== "stdio" || options.host || options.port) throw Error("Use --transport http with --host and --port.");
   serveArkSpaceStdio({ originalEnvironment }, options.chatgpt === true);
 });
 
 const useGptCommand = program.command("usegpt").description("UseGPT local Artifact Hub");
+const agentAccess = useGptCommand.command("access").description("Manage read-only library agents");
+agentAccess.command("issue <name>").description("Generate an Agent token and print it once in this trusted terminal").action(async (name: string) => {
+  const { issueAgent } = await import("../usegpt/library-access.js");
+  process.stdout.write(`${await issueAgent(resolveArkSpacePaths(originalEnvironment).home, name)}\n`);
+});
+agentAccess.command("revoke <name>").description("Revoke a library Agent token").action(async (name: string) => {
+  const { revokeAgent } = await import("../usegpt/library-access.js");
+  await revokeAgent(resolveArkSpacePaths(originalEnvironment).home, name);
+});
 const workerCommand = useGptCommand.command("worker").description("Run a fixed locally configured child for pending handoffs");
 for (const mode of ["once", "run"] as const) workerCommand.command(mode)
   .requiredOption("--config <file>", "Protected local worker JSON configuration")
