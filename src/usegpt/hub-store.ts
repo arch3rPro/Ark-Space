@@ -524,12 +524,16 @@ export class UseGptHubStore {
   }
 
   private artifactList(input: Row): Row {
-    const projectId = id(input, "projectId", "project"); this.project(projectId);
+    const projectId = input.projectId === undefined ? null : id(input, "projectId", "project");
+    if (projectId) this.project(projectId);
     const taskId = input.taskId === undefined ? null : id(input, "taskId", "task");
-    if (taskId) { if (this.task(taskId).projectId !== projectId) fail("project_mismatch"); }
+    if (taskId && projectId && this.task(taskId).projectId !== projectId) fail("project_mismatch");
+    const since = input.since ? new Date(String(input.since)).toISOString() : "";
+    const before = input.before ? new Date(String(input.before)).toISOString() : "9999-12-31T23:59:59.999Z";
     const limit = integer(input, "limit", 50, 1, 100), offset = integer(input, "offset", 0, 0, 1_000_000);
-    const rows = this.all(`SELECT a.id AS artifactId,r.revision FROM artifacts a JOIN artifact_revisions r ON r.artifact_id=a.id WHERE a.project_id=? AND a.status='available' AND r.revision=(SELECT max(r2.revision) FROM artifact_revisions r2 WHERE r2.artifact_id=a.id AND (? IS NULL OR EXISTS(SELECT 1 FROM task_artifacts tr WHERE tr.task_id=? AND tr.artifact_id=a.id AND tr.revision=r2.revision))) AND (? IS NULL OR EXISTS(SELECT 1 FROM task_artifacts tr WHERE tr.task_id=? AND tr.artifact_id=a.id AND tr.revision=r.revision)) AND (EXISTS(SELECT 1 FROM project_artifacts pr WHERE pr.artifact_id=a.id AND pr.revision=r.revision) OR EXISTS(SELECT 1 FROM task_artifacts tr JOIN tasks t ON t.id=tr.task_id WHERE tr.artifact_id=a.id AND tr.revision=r.revision AND t.status<>'deleted') OR EXISTS(SELECT 1 FROM handoff_artifacts hr JOIN handoffs h ON h.id=hr.handoff_id JOIN tasks t ON t.id=h.task_id WHERE hr.artifact_id=a.id AND hr.revision=r.revision AND t.status<>'deleted' AND h.status IN ${ACTIVE_HANDOFF})) ORDER BY a.created_at,a.id LIMIT ? OFFSET ?`, projectId, taskId, taskId, taskId, taskId, limit, offset);
-    return { artifacts: rows.map(row => this.artifact(row)), nextOffset: rows.length === limit ? offset + limit : null };
+    const sort = projectId ? "a.created_at,a.id" : "r.created_at DESC,a.id";
+    const rows = this.all(`SELECT a.id AS artifactId,r.revision,p.name AS projectName FROM artifacts a JOIN projects p ON p.id=a.project_id JOIN artifact_revisions r ON r.artifact_id=a.id WHERE p.status<>'deleted' AND (? IS NULL OR a.project_id=?) AND instr(lower(a.name),lower(?))>0 AND r.created_at>=? AND r.created_at<? AND a.status='available' AND r.revision=(SELECT max(r2.revision) FROM artifact_revisions r2 WHERE r2.artifact_id=a.id AND (? IS NULL OR EXISTS(SELECT 1 FROM task_artifacts tr WHERE tr.task_id=? AND tr.artifact_id=a.id AND tr.revision=r2.revision))) AND (? IS NULL OR EXISTS(SELECT 1 FROM task_artifacts tr WHERE tr.task_id=? AND tr.artifact_id=a.id AND tr.revision=r.revision)) AND (EXISTS(SELECT 1 FROM project_artifacts pr WHERE pr.artifact_id=a.id AND pr.revision=r.revision) OR EXISTS(SELECT 1 FROM task_artifacts tr JOIN tasks t ON t.id=tr.task_id WHERE tr.artifact_id=a.id AND tr.revision=r.revision AND t.status<>'deleted') OR EXISTS(SELECT 1 FROM handoff_artifacts hr JOIN handoffs h ON h.id=hr.handoff_id JOIN tasks t ON t.id=h.task_id WHERE hr.artifact_id=a.id AND hr.revision=r.revision AND t.status<>'deleted' AND h.status IN ${ACTIVE_HANDOFF})) ORDER BY ${sort} LIMIT ? OFFSET ?`, projectId, projectId, String(input.name ?? ""), since, before, taskId, taskId, taskId, taskId, limit, offset);
+    return { artifacts: rows.map(row => ({ ...this.artifact(row), projectName: row.projectName })), nextOffset: rows.length === limit ? offset + limit : null };
   }
 
   private read(input: Row): Row {

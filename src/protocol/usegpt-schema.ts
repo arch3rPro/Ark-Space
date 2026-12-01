@@ -42,7 +42,7 @@ const HubSchemas = {
   "usegpt.task.purge": z.object({ taskId: Id, confirmed: Confirmed, planToken: Id.optional() }).strict(),
   "usegpt.artifact.publish_inline": z.object({ subdirectory: Subdirectory, projectId: Id.optional(), taskId: Id.optional(), artifactId: Id.optional(), name: Name, kind: z.string().trim().min(1).max(64).default("document"), mediaType: z.string().trim().min(1).max(128).default("text/plain"), content: z.string().max(1_048_576), idempotencyKey: Id.optional() }).strict(),
   "usegpt.artifact.publish_file": z.object({ subdirectory: Subdirectory, projectId: Id.optional(), taskId: Id.optional(), artifactId: Id.optional(), name: Name, kind: z.string().trim().min(1).max(64).default("document"), mediaType: z.string().trim().min(1).max(128).optional(), file: UseGptHostFileSchema, idempotencyKey: Id.optional() }).strict(),
-  "usegpt.artifact.list": z.object({ projectId: Id, taskId: Id.optional(), limit: Limit, offset: Offset }).strict(),
+  "usegpt.artifact.list": z.object({ projectId: Id.optional(), name: Name.optional(), since: z.iso.datetime({ offset: true }).optional(), before: z.iso.datetime({ offset: true }).optional(), taskId: Id.optional(), limit: Limit, offset: Offset }).strict(),
   "usegpt.artifact.describe": z.object({ artifactId: Id, taskId: Id.optional(), projectId: Id.optional(), revision: z.number().int().positive().optional() }).strict(),
   "usegpt.artifact.read": z.object({ artifactId: Id, taskId: Id.optional(), projectId: Id.optional(), revision: z.number().int().positive().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(4).max(100_000).default(20_000) }).strict(),
   "usegpt.artifact.delete": z.object({ artifactId: Id, confirmed: Confirmed }).strict(),
