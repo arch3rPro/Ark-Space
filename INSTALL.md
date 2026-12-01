@@ -28,14 +28,14 @@ An Agent performing the installation must:
 
 ## Install the CLI
 
-See the [Roadmap](ROADMAP.md) for current progress, and [0.2.0 release notes](release/0.2.0.md) for release evidence. Install the released CLI:
+See the [Roadmap](ROADMAP.md) for current progress, and [0.3.0 release notes](release/0.3.0.md) for release evidence. Install the released CLI:
 
 ```bash
 npm install --global @arkspace/cli@latest
 arks --version
 ```
 
-The expected installed version is `0.2.0`; confirm it with `arks --version`. Version 0.1.7 is the historical comparison baseline.
+The expected installed version is `0.3.0`; confirm it with `arks --version`. Version 0.1.7 is the historical comparison baseline.
 
 ## Install the Skills
 
@@ -89,7 +89,7 @@ node dist/cli/main.js setup exa --lang en
 
 The current source adds a lightweight goal chooser to an empty standalone setup. Its four destinations are Web retrieval, X reading through your Nitter, a WeKnora knowledge base, and UseGPT artifacts/handoffs. Cancel is selected initially; `g` reopens it in browse mode. Explicit `setup <service>` deep links and existing configurations skip the automatic chooser. Selecting a goal only changes the page: it does not save configuration, enable a service, alter routing, or send a request. Save or discard a changed Order draft before opening goals.
 
-Each service page explains its supported capabilities and the next configuration step. Saving a key, enabling its Provider, and adding it to automatic order remain separate actions. Local completion leads to optional, separately confirmed live verification; UseGPT distinguishes complete settings, running local services, and a test artifact that checks actual ChatGPT connectivity. These additions are source behavior, not a claim about the published 0.2.0 package.
+Each service page explains its supported capabilities and the next configuration step. Saving a key, enabling its Provider, and adding it to automatic order remain separate actions. Local completion leads to optional, separately confirmed live verification; UseGPT distinguishes complete settings, running local services, and a test artifact that checks actual ChatGPT connectivity.
 
 Setup has six menu items: Search, Social media, Knowledge, Tools, Settings, and Exit. Its seven service contexts are Exa, Tavily, Firecrawl, SearXNG, WeKnora, UseGPT, and Nitter; Search Order is a pseudo-context, not an eighth service. Linux PTY automation does not establish human usability, real-service behavior, or hosted Windows/macOS terminal qualification. See [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md), [ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md), [ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md), and [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md) for the interaction and security contracts. Keys: `a` add, `e`/Enter edit (the form shows the stored value masked; `Ctrl-R` reveals it, cleared when the form closes; a key that cannot be replaced, such as an environment key, opens the same view read-only), `d` remove, Space toggles the selected key (a provider is enabled or disabled on the Order page, not on its own page), `t` opens the Cancel-default test chooser (one pool round-robin test, or isolated per-key tests with Esc to stop), `u`/`d` reorder, Delete removes, `I` includes with confirmation, Ctrl-S saves drafts; form fields support Left/Right, Home/End, Backspace and Delete with horizontal scrolling (ordinary text fields allow spaces); long Provider lists scroll with the selected row; connection pages act on rows with Enter as labeled. Secret entry is always masked, destructive or billable actions require a Cancel-default confirmation, SearXNG private-CIDR authorization is per-instance and never migrates between endpoints, environment-managed values stay read-only, opening setup issues no network request, non-TTY runs print one plain line without entering the alternate screen, and the terminal is always restored on exit. Automated Linux PTY qualification (`npm run test:setup`) covers all seven contexts on the source build and an offline-installed entry; it uses standard-library Python 3 as a development-only prerequisite, not an end-user CLI dependency. Human usability, real services, and hosted Windows/macOS terminals remain unqualified. See [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md), [ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md), [ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md), and [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md).
 
@@ -195,7 +195,7 @@ node dist/cli/main.js doctor --service nitter --json
 node dist/cli/main.js doctor --service usegpt --json
 ```
 
-The selector accepts all seven setup services, including Tavily, Firecrawl and SearXNG. Without it, any locally ready service makes the source diagnostic successful; with it, the selected service must be ready. JSON retains `ok` and `checks`, and adds local `configured`, `ready`, `status` and `evidence` fields to service checks. Connection-only installations do not need a Web Provider. UseGPT additionally needs its local Hub and Tunnel processes; their presence does not prove ChatGPT connectivity. These additions are source changes, not a claim that the published 0.2.0 package includes the selector.
+The selector accepts all seven setup services, including Tavily, Firecrawl and SearXNG. Without it, any locally ready service makes the source diagnostic successful; with it, the selected service must be ready. JSON retains `ok` and `checks`, and adds local `configured`, `ready`, `status` and `evidence` fields to service checks. Connection-only installations do not need a Web Provider. UseGPT additionally needs its local Hub and Tunnel processes; their presence does not prove ChatGPT connectivity.
 
 Connection verification in the current source shows progress and results beside the connection's Verify action. Success updates the page status to “Connection verified” and shows the verification time; the next step points to using the service. Results remain in the current setup session across navigation and clear when that connection is edited or its visible endpoint/source changes. Esc cancellation appears on the same page. Ctrl-C exits setup and aborts the active request. Nitter's health and tools requests share a five-second total deadline. UseGPT start/stop commands allow 15 seconds per owned command child, then terminate it with at most one additional second before forced cleanup. Esc stops that wait too. An interrupted service command may already have changed service state: inspect `arks usegpt diagnose --json` before retrying. Cancellation never promises rollback, and completed local saves remain saved.
 
@@ -212,7 +212,7 @@ npx skills@latest list
 
 Installation is ready when:
 
-- `arks --version` reports `0.2.0` for this release;
+- `arks --version` reports `0.3.0` for this release;
 - the services needed by the selected Skills are locally ready (for Web operations, check the required Provider in `arks doctor --json`; connection-only source installations can use the service selector above);
 - the target Agent discovers the selected ArkSpace Skills.
 
@@ -227,7 +227,7 @@ Register MCP only for hosts that need it; Skills can execute `arks` directly.
 
 ## Update
 
-The manual npm updater shipped in 0.1.5. Update the CLI and Skills separately; after updating, `arks --version` should report `0.2.0`:
+The manual npm updater shipped in 0.1.5. Update the CLI and Skills separately; after updating, `arks --version` should report `0.3.0`:
 
 ```bash
 npm install --global @arkspace/cli@latest
@@ -294,7 +294,7 @@ A source checkout remains check-only; use the manual `@latest` npm install above
 
 ```bash
 npm pack --ignore-scripts --pack-destination /path/to/temporary-directory
-npm install --global --ignore-scripts /path/to/temporary-directory/arkspace-cli-0.2.0.tgz
+npm install --global --ignore-scripts /path/to/temporary-directory/arkspace-cli-0.3.0.tgz
 ```
 
-Synchronize the installed WeKnora Skill from the same checkout, preserving unrelated user files, and reload the Agent's Skills. This installs a local 0.2.0 source artifact without publishing; do not infer registry availability from its version string. Updating only the CLI or only the Skill leaves managed execution unavailable. Existing connection and credential files need no changes. Release and cross-platform qualification rules are documented in [Maintenance](docs/maintenance.md) and [Platform Support](docs/platform-support.md).
+Synchronize the installed WeKnora Skill from the same checkout, preserving unrelated user files, and reload the Agent's Skills. This installs a local 0.3.0 source artifact without publishing; do not infer registry availability from its version string. Updating only the CLI or only the Skill leaves managed execution unavailable. Existing connection and credential files need no changes. Release and cross-platform qualification rules are documented in [Maintenance](docs/maintenance.md) and [Platform Support](docs/platform-support.md).

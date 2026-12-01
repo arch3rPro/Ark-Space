@@ -2,10 +2,10 @@
 
 This is the concise version ledger. Detailed changes, upgrade instructions, verification evidence, and qualification limits live in the linked release notes; current development status lives in [Roadmap](ROADMAP.md). Dates below are npm publication dates, not preparation or GitHub Release dates.
 
-## Unreleased — 0.3.0 candidate
+## 0.3.0 - 2026-12-01
 
 - Save ChatGPT reports and attachments as named files and choose their default storage location in Setup.
-- Let remote Agents search and read saved files through an optional HTTP MCP service with individually revocable tokens. See the [candidate notes](release/0.3.0.md).
+- Let remote Agents search and read saved files through an optional HTTP MCP service with individually revocable tokens. See the [release notes](release/0.3.0.md).
 - Add service readiness and cancellation, guided Setup configuration, and native retrieval and visual delivery for research.
 
 - Read CLI and MCP versions from the installed package manifest instead of duplicated build-time literals, preventing version drift from blocking legitimate npm-global updates.
