@@ -71,7 +71,7 @@ npx skills@latest update  # 手动更新已安装的技能
 | [`monitor`](skills/monitor/SKILL.md) | 管理跨越当前 Session 的周期搜索与站点变化检查。 |
 | [`weknora`](skills/weknora/SKILL.md) | 通过 REST API 检索、导入 WeKnora 知识库并基于其文档回答问题。 |
 | [`x-search`](skills/x-search/SKILL.md) | 通过你自己的 Nitter 实例读取 X 的帖子、对话串、资料和时间线。 |
-| [`usegpt`](skills/usegpt/SKILL.md) | 将 ChatGPT 报告和附件按原名保存到本机。在 `arks setup usegpt` 设置默认存储位置，保存时可在对话中指定 `docs/research` 等子目录。 |
+| [`usegpt`](skills/usegpt/SKILL.md) | 将 ChatGPT 报告和附件按原名保存到本机。在 `arks setup usegpt` 设置默认存储位置，保存时可在对话中指定 `docs/research` 等子目录。其他主机的 Agent 可通过可选的只读 HTTP MCP 服务查找和读取已保存的文本。 |
 | [`gh-repo`](skills/gh-repo/SKILL.md) | 基于固定 revision 的源码证据分析 GitHub 项目架构、成熟度与借鉴取舍，并读取相关 issue/PR。 |
 
 `notes` 是指导加一个 Skill 本地 lint 脚本：起草不需要工具，仅 lint 步骤需要 Node.js 20+；不需要 `arks` CLI、网络、凭证或兄弟 Skills，可交付到任意目标（本地目录、Obsidian、WeKnora），目标不支持链接或索引时跳过。

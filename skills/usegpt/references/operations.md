@@ -122,6 +122,16 @@ arks usegpt handoff list --project-id <project-id> --json
 
 Handoff 完成只表示 Agent 交付已写回 Hub，不代表业务 Task 自动完成。业务确认后再完成 Task。
 
+## 其他主机的 Agent 读取资料库
+
+在资料库主机 A 上运行 `arks setup usegpt`，进入“远程读取”。设置监听 IP 和端口，再填写 B 可以访问的完整连接地址，例如 `https://library.example.org/mcp`。HTTPS 反向代理可以转发到 A 默认监听的 `127.0.0.1:8787`；在加密的 VPN 内也可以绑定 A 的 VPN IP。选择“启动读取服务”，服务独立于 Setup 和 ChatGPT Tunnel 运行。
+
+选择“创建令牌并复制连接配置”，输入 B 的名称并保存。粘贴到 B 的 Agent 的 Streamable HTTP 配置中。每个令牌允许读取整个 UseGPT 资料库，A 上只保存摘要。复制使用终端的 OSC 52 剪贴板功能。如终端不支持，可在可信终端运行 `arks usegpt access issue <新名称>` 获取一次性显示的令牌，与“复制连接模板”配合使用。撤销入口在同一页面，也可以运行 `arks usegpt access revoke <名称>`。模板中的 `Authorization` 请求头使用 `Bearer <令牌>`。
+
+B 可以说“找一下昨天的竞品调研”。通过 `usegpt_list_files` 按名称、可选项目及保存时间筛选；将用户时区下的日期换算成带时区的 `since`（含）和 `before`（不含）。同名候选展示项目、保存时间和版本。用选中的文件编号和固定版本调用 `usegpt_read_file`，按 `nextOffset` 分页直至 `eof`。A 上保存的新版本不会改变已选版本的内容。二进制文件支持查询信息；正文读取支持文本。
+
+前台部署命令为 `arks mcp serve --transport http`，可用 `--host`、`--port` 覆盖当次监听设置。Setup 的“检查本机监听”验证 A 的服务实例，从 B 列文件和读正文可验证 B 的网络与令牌。
+
 ## 按需交给另一个 Agent
 
 本地 Agent 可以直接阅读结果。需要让指定接收者领取后续任务时，再创建 Handoff：

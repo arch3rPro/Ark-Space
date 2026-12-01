@@ -17,6 +17,8 @@ compatibility: Retrieving saved ChatGPT results requires arks and Node.js 22.19+
 
 ## 本地取回报告或附件
 
+如果资料库位于另一台主机，可用“远程读取”生成的 URL 和令牌连接，通过 MCP 查找并读取指定版本。配置见[其他主机的 Agent 读取资料库](references/operations.md#其他主机的-agent-读取资料库)。
+
 有发布回执就按回执指定的版本读取。只有名称时，用 `arks usegpt project list --json` 和 `arks usegpt artifact list --project-id <project-id> --json` 查找；有多个同名候选且无法从上下文判定时，列出候选供用户选择。
 
 - 文本用 `arks usegpt artifact read <artifact-id> --revision <revision> --json`。按 `nextOffset` 读取直至 `eof`，再把完整正文写到目标文件。

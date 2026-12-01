@@ -14,7 +14,7 @@ The first delivery slice focuses on provider-backed web capabilities because the
 4. The CLI is implemented in Node.js and TypeScript unless the packaging spike disproves cross-platform viability.
 5. Skills depend only on documented commands and versioned data contracts, never repository paths or TypeScript imports.
 6. A skill that does not need centralized execution does not depend on `arks`.
-7. MCP is an optional stdio transport over the same Protocol v1 dispatcher. Local coding agents can still execute `arks` directly.
+7. MCP shares the Protocol v1 dispatcher across local stdio and an optional read-only UseGPT Streamable HTTP listener. Local coding agents can still execute `arks` directly.
 8. Native plugin installation is supported through manifests that reference canonical Skill sources directly.
 9. Plugins do not require compilation or mirrored source directories; version metadata changes only during an explicit release.
 10. New extension points are introduced only for capabilities with multiple real implementations or consumers.
@@ -133,6 +133,8 @@ Example response:
 Failures use the same envelope and include a stable error kind, retryability, and actionable correction. Raw credentials never appear in output.
 
 ### UseGPT Artifact Hub
+
+`arks mcp serve --transport http` exposes a stateless `/mcp` endpoint on loopback by default. A dedicated per-agent bearer token authorizes read access to the entire library. The MCP factory registers four enabled capabilities for this transport: project listing, cross-project file listing, file information, and fixed-revision text reads. Writes and unrelated capabilities are absent from dispatch. The owner can start or stop this process separately from the Tunnel and revoke a token between requests. Use HTTPS or an encrypted private network for remote access.
 
 UseGPT keeps versioned content in the private Hub. Publishing text or an attachment also writes a verified copy under the local owner's `connections.usegpt.saveDirectory`. The default is `~/Documents/ArkSpace`, or `Saved files` inside an explicitly supplied `ARKSPACE_HOME`. A named project groups its files in a folder. Publishing without a project uses the save root, and an optional relative `subdirectory` chooses a folder within that root. Files with different contents receive a numbered suffix on collision. The publish receipt includes `savedPath` on delivery or `fileSaveStatus: library-only` when the archive committed but delivery failed. Choose the default storage location in Setup. Changes apply to future saves.
 

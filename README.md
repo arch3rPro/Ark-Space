@@ -71,7 +71,7 @@ These commands apply to Skills tracked by the installer, not just ArkSpace. Back
 | [`monitor`](skills/monitor/SKILL.md) | Manage recurring searches and site-change checks beyond the current session. |
 | [`weknora`](skills/weknora/SKILL.md) | Search, import, and answer questions over a WeKnora knowledge base through its REST API. |
 | [`x-search`](skills/x-search/SKILL.md) | Read X posts, threads, profiles and timelines through your own Nitter instance. |
-| [`usegpt`](skills/usegpt/SKILL.md) | Save ChatGPT reports and attachments by name in a local folder selected in `arks setup usegpt`. Set the default storage location in `arks setup usegpt` and ask ChatGPT to save to a subfolder such as `docs/research`. |
+| [`usegpt`](skills/usegpt/SKILL.md) | Save ChatGPT reports and attachments by name in a local folder selected in `arks setup usegpt`. Set the default storage location in `arks setup usegpt` and ask ChatGPT to save to a subfolder such as `docs/research`. Remote agents can find and read saved text through the optional read-only HTTP MCP endpoint. |
 | [`gh-repo`](skills/gh-repo/SKILL.md) | Analyze GitHub project architecture, maturity, and borrowing tradeoffs with revision-pinned source evidence; inspect supporting issues/PRs. |
 
 `notes` is guidance plus one Skill-local lint script: drafting needs no tools, and only the lint step needs Node.js 20+. It needs no `arks` CLI, network, credentials, or sibling Skills, and works with any delivery target (local directory, Obsidian, WeKnora); it skips linking and indexing when the target lacks them.
