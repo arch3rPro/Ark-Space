@@ -123,6 +123,18 @@ arks setup nitter
 
 Enter the instance address (`http(s)://host[:port]`) and a masked API token. Each is saved on its own, in either order. Saving stays offline. The consented verify sends one `GET /api/v1/health` and one `GET /api/v1/tools`; it checks the token and runs no search. Plain HTTP is allowed with a warning. Every later read spends your X session quota, and heavy use can get those accounts limited. A complete `NITTER_BASE_URL` + `NITTER_API_TOKEN` pair in your environment takes precedence; supplying only one is an error.
 
+## UseGPT Tunnel client (current source)
+
+Run `arks setup usegpt`, save the Tunnel ID and API key, then select Tunnel. Setup checks the explicit `USEGPT_TUNNEL_CLIENT` absolute path, its private managed installation, then `PATH`. It displays client availability and keeps operation results on the UseGPT page. An invalid explicit path must be fixed before starting.
+
+On Linux x64/ARM64, a missing client opens a Cancel-default installation confirmation with version, official source and destination. Confirmation downloads OpenAI's pinned `v0.0.21` runtime archive (8.20 MiB on x64, 7.35 MiB on ARM64) from `persistent.oaistatic.com`, verifies the SHA-256 pinned from the [official release checksums](https://persistent.oaistatic.com/tunnel-client/v0.0.21/SHA256SUMS.txt), installs the runtime executable under `<ArkSpace config root>/tools/tunnel-client-0.0.21-<platform>-<arch>/`, then starts it. No sudo or PATH modification is needed. Setup shows received MiB, a percentage when the server supplies a usable total size, and elapsed time while waiting. Press Esc or click the cancel action to stop the download. After cancellation or failure, select Tunnel again to retry in the same session. The installer reads up to four byte ranges in parallel when supported and uses a single stream when the server ignores ranges. A download times out after two minutes without data or thirty minutes overall. The archive size limit is 160 MiB. Opening setup, saving configuration and starting with an existing client do not download anything.
+
+For explicitly authorized batch installation, run `arks usegpt tunnel install --confirm`, then `arks usegpt tunnel start`. Without `--confirm`, install returns an actionable JSON refusal and performs no download. `setup usegpt --start` does not authorize a download: prepare the client first through Setup or the install command.
+
+On macOS use the officially supported `brew install openai/tools/tunnel-client` after authorizing the environment change. Other platforms use a compatible executable from the [official releases](https://github.com/openai/tunnel-client/releases), configured through `USEGPT_TUNNEL_CLIENT` or PATH. Setup provides manual instructions on platforms without an automatic installer. Do not bypass Gatekeeper for downloaded macOS ZIPs. Hosted macOS/Windows qualification remains unclaimed.
+
+Startup returns classified JSON for missing/invalid clients, execution failure, immediate exit and timeout. The protected `dataDir/.tunnel/tunnel.log` redacts the configured control-plane API key, including keys split between stream chunks. A running process is local evidence only; verify actual ChatGPT connectivity separately by publishing a test artifact. These changes are source behavior and have not been released.
+
 ## WeKnora optional managed connection (0.1.4)
 
 The human opens its configuration page in a trusted terminal:

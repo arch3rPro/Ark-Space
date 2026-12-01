@@ -1,3 +1,4 @@
+import { tunnelInstallPlan } from "../src/usegpt/tunnel-client.js";
 import { describe, expect, it } from "vitest";
 import type { ProviderId } from "../src/protocol/types.js";
 import type { SetupKeySnapshot, SetupProviderSnapshot, SetupSnapshot } from "../src/config/manage.js";
@@ -569,6 +570,41 @@ describe("P4 connection pages", () => {
     expect(reduce(conflict, { type: "enter" }).state.statusWarn).toBe(true);
   });
 
+  it.each([
+    ["missing", false, "未安装", "安装并启动 Tunnel"],
+    ["ready", false, "未启动", "启动 Tunnel"],
+    ["ready", true, "运行中", "停止 Tunnel"],
+    ["missing", true, "运行中 (未安装)", "停止 Tunnel"],
+    ["invalid", false, "客户端路径无效", "查看路径要求"],
+  ] as const)("Tunnel row reflects client %s, running %s", (status, tunnelRunning, expected, action) => {
+    const plan = tunnelInstallPlan({}, "linux", "x64");
+    const state: State = { ...loaded(), page: "tools", context: 5, usegpt: {
+      configured: true, tunnelRunning, daemonRunning: true, issues: [], savedKey: true, keySource: "file",
+      client: status === "ready" ? { status, path: plan.path, plan } : { status, plan },
+    } };
+    expect(pageLines(state, 120)[1]).not.toContain(action);
+    expect(pageLines(state, 120)[1]).toContain(expected);
+    expect(actionDefs({ ...state, region: "content", row: 1 })).toEqual([{ key: "Enter", label: action, event: "enter" }]);
+  });
+  it("missing Tunnel client offers a Cancel-default official installation before starting", () => {
+    const plan = tunnelInstallPlan({ ARKSPACE_HOME: "/private/arks" }, "linux", "x64");
+    const s: State = { ...loaded("en"), region: "content", page: "tools", context: 5, row: 1,
+      usegpt: { configured: true, daemonRunning: true, tunnelRunning: false, issues: [], keySource: "file", savedKey: true, client: { status: "missing", plan } } };
+    const opened = reduce(s, { type: "enter" });
+    expect(opened.effects).toEqual([]);
+    expect(opened.state.modal).toMatchObject({ tag: "usegpt-install", cursor: 0, note: expect.stringContaining(plan.url) });
+    expect(opened.state.modal?.note).toContain(plan.path);
+    expect(reduce(opened.state, { type: "modalPick" }).effects).toEqual([]);
+    const confirmed = reduce(reduce(opened.state, { type: "modalMove", delta: 1 }).state, { type: "modalPick" });
+    expect(confirmed.effects).toEqual([{ type: "service", action: "usegptTunnelInstallStart" }]);
+    const result = reduce(s, { type: "usegptOperation", text: "checksum_failed: retry installation" }).state;
+    expect(pageLines(result, 160).join("\n")).toContain("checksum_failed");
+    const refreshed = reduce(result, { type: "connData", weknora: null, nitter: null, usegpt: s.usegpt }).state;
+    expect(refreshed.usegptOperation).toBe(result.usegptOperation);
+    const unsupported = { ...s, usegpt: { ...s.usegpt!, client: { status: "missing" as const, plan: tunnelInstallPlan({}, "darwin", "arm64") } } };
+    expect(reduce(unsupported, { type: "enter" }).state.usegptOperation).toContain("brew install");
+    expect(reduce(unsupported, { type: "enter" }).effects).toEqual([]);
+  });
   it("usegpt start/stop confirmations default to cancel; diagnose is a plain service call", () => {
     const s = { ...loaded(), region: "content" as const, page: "tools" as const, context: 5, usegpt: { configured: true, daemonRunning: false, tunnelRunning: false, issues: [], keySource: "missing" as const, savedKey: false } };
     const start = reduce({ ...s, row: 0 }, { type: "enter" }); // Artifact Hub
@@ -611,7 +647,7 @@ describe("P4 connection pages", () => {
     expect(s.state.weknora).toBeNull();
     expect(s.state.usegpt?.configured).toBe(false);
     expect(rowCount({ ...loaded(), page: "knowledge" as const, context: 4, weknora: null })).toBe(5);
-    expect(rowCount({ ...loaded(), page: "tools" as const, context: 5 })).toBe(7);
+    expect(rowCount({ ...loaded(), page: "tools" as const, context: 5 })).toBe(8);
   });
 });
 

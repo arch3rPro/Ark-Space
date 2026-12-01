@@ -59,7 +59,7 @@ export interface FormState {
   caret?: number;            // grapheme offset; absent means end of the draft
   original?: string;         // prefilled value of an edit form; Esc discards silently while draft still equals it
   typing: boolean;           // Enter starts editing, Enter commits, Esc reverts
-  intent: "key" | "instAdd" | "instEdit" | "cidrAdd" | "cidrEdit" | "wekUrl" | "wekKey" | "wekKb" | "nitterUrl" | "nitterKey" | "usegptTunnel" | "usegptDir" | "usegptKey";
+  intent: "key" | "instAdd" | "instEdit" | "cidrAdd" | "cidrEdit" | "wekUrl" | "wekKey" | "wekKb" | "nitterUrl" | "nitterKey" | "usegptTunnel" | "usegptDir" | "usegptFiles" | "usegptKey";
   field: "secret" | "url" | "cidr" | "text";
   pending?: { url: string; oldUrl?: string | undefined }; // cidr second step carries the staged endpoint
   current?: CurrentValue | undefined; // masked current value of an edited key; Ctrl-R reveals it
@@ -107,6 +107,7 @@ export interface State {
   weknora: WeknoraConnectionSnapshot | null;
   nitter: NitterConnectionSnapshot | null;
   usegpt: UseGptStatus | null;
+  usegptOperation?: string;
   connectionErrors?: ConnectionId[];
   connectionVerifications?: Partial<Record<VerifiedConnection, ConnectionVerification>>;
 }
@@ -130,7 +131,7 @@ export type Op =
   | { kind: "nitterKeyRemove" }
   | { kind: "wekKeyRemove" }
   // P6 connection parity writes (port of the retired v1 shells)
-  | { kind: "usegptSave"; field: "tunnelId" | "dataDir"; value: string }
+  | { kind: "usegptSave"; field: "tunnelId" | "dataDir" | "saveDirectory"; value: string }
   | { kind: "usegptKey"; secret: string; replaceSavedKey?: boolean }
   | { kind: "usegptKeyRemove" }
   | { kind: "usegptUnlink" };
@@ -179,15 +180,16 @@ export type Event =
   | { type: "connData"; weknora: WeknoraConnectionSnapshot | null; nitter: NitterConnectionSnapshot | null; usegpt: UseGptStatus | null; errors?: ConnectionId[] }
   | { type: "connectionVerifyStart"; connection: VerifiedConnection }
   | { type: "connectionVerifyResult"; connection: VerifiedConnection; result: ConnectionVerification }
+  | { type: "usegptOperation"; text: string }
   | { type: "usegptDiagnosis"; issues: string[] }
-  | { type: "serviceBusy"; on: boolean };
+  | { type: "serviceBusy"; on: boolean; installingTunnel?: boolean };
 
 export type Effect =
   | { type: "exit" }
   | { type: "op"; op: Op }
   | { type: "formCurrent"; provider: string; reference: string }
   | { type: "testRun"; provider: ProviderId; mode: "pool" | "allKeys"; references: string[] }
-  | { type: "service"; action: "wekVerify" | "nitterVerify" | "usegptDiagnose" | "usegptHubStart" | "usegptHubStop" | "usegptTunnelStart" | "usegptTunnelStop" };
+  | { type: "service"; action: "wekVerify" | "nitterVerify" | "usegptDiagnose" | "usegptHubStart" | "usegptHubStop" | "usegptTunnelStart" | "usegptTunnelInstallStart" | "usegptTunnelStop" };
 
 export function initialState(lang: TuiLang, status: string, context: number = CONTEXT.exa): State {
   const page = contextDefinition(context)?.page ?? "providers";
@@ -238,7 +240,7 @@ export function connectionRow(state: State): { kind: "edit"; filled: boolean } |
   const fields: Record<number, Record<number, unknown>> = {
     [CONTEXT.weknora]: { 0: w?.baseUrl, 1: w?.hasLocal, 2: w?.defaultKnowledgeBaseId },
     [CONTEXT.nitter]: { 0: n?.baseUrl, 1: n?.hasLocal },
-    [CONTEXT.usegpt]: { 3: u?.tunnelId, 4: u?.dataDir, 5: u?.savedKey },
+    [CONTEXT.usegpt]: { 3: u?.tunnelId, 4: u?.dataDir, 5: u?.savedKey, 7: u?.saveDirectory },
   };
   const page = fields[state.context];
   if (!page) return null;
@@ -309,7 +311,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
     }
     if (event.type === "escape") return { state: { ...state, modal: null }, effects: [] };
     if (event.type === "statusClear") return { state: { ...state, status: "", statusWarn: false }, effects: [] }; // notices age out even while a modal is open
-    if (event.type === "serviceBusy") return { state: { ...state, svcBusy: event.on ? "op" : null }, effects: [] };
+    if (event.type === "serviceBusy") return { state: { ...state, svcBusy: event.on ? (event.installingTunnel ? "installTunnel" : "op") : null }, effects: [] };
     if (event.type === "enter" || event.type === "modalPick") {
       const picked = modal.items[modal.cursor] ?? modal.items[0]!;
       const closed: State = { ...state, modal: null };
@@ -374,6 +376,8 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
           return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "nitterRemove" } }] : [] };
         case "nitter-key-remove":
           return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "nitterKeyRemove" } }] : [] };
+        case "usegpt-install":
+          return { state: closed, effects: picked.value === "yes" ? [{ type: "service", action: "usegptTunnelInstallStart" }] : [] };
         case "wek-verify": case "usegpt-hub": case "usegpt-tunnel":
           if (picked.value !== "yes") return { state: closed, effects: [] };
           return { state: closed, effects: [{ type: "service", action: modal.tag === "wek-verify" ? "wekVerify" : modal.tag === "usegpt-hub" ? (state.usegpt?.daemonRunning ? "usegptHubStop" : "usegptHubStart") : (state.usegpt?.tunnelRunning ? "usegptTunnelStop" : "usegptTunnelStart") }] };
@@ -411,7 +415,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
   if (state.testing || state.svcBusy) {
     switch (event.type) {
       case "testBegin": case "testProgress": case "testResult": case "testEnd":
-      case "serviceBusy": case "connData": case "usegptDiagnosis":
+      case "serviceBusy": case "connData": case "usegptDiagnosis": case "usegptOperation":
       case "connectionVerifyStart": case "connectionVerifyResult":
       case "notice": case "data": case "language": case "tab": case "context":
       case "contextSet": case "move": case "pageSet": case "rowSet": case "statusClear":
@@ -611,12 +615,14 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
       return { state: { ...state, connectionVerifications: { ...state.connectionVerifications, [event.connection]: event.result } }, effects: [] };
     case "connData":
       return { state: connectionData(state, event), effects: [] };
+    case "usegptOperation":
+      return { state: { ...state, usegptOperation: event.text }, effects: [] };
     case "usegptDiagnosis": {
       const note = event.issues.length ? event.issues.join("\n") : msg(state.lang, "svcDiagClean");
       return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "usegptDiagTitle"), note, items: [{ value: "cancel", label: msg(state.lang, "keyBack") }], cursor: 0, tag: "usegpt-diagnose" } }, effects: [] };
     }
     case "serviceBusy":
-      return { state: { ...state, svcBusy: event.on ? "op" : null, status: event.on ? msg(state.lang, "svcBusy") : state.status }, effects: [] };
+      return { state: { ...state, svcBusy: event.on ? (event.installingTunnel ? "installTunnel" : "op") : null, status: event.on ? msg(state.lang, "svcBusy") : state.status === msg(state.lang, "svcBusy") ? "" : state.status }, effects: [] };
 
     case "goalIntent": {
       if (state.loading || !state.snapshot) return { state, effects: [] };
@@ -821,9 +827,10 @@ function formSaveEvent(state: State, form: FormState): { state: State; effects: 
     case "usegptTunnel":
       if (!/^tunnel_[A-Za-z0-9_-]{8,128}$/.test(draft)) return notice(state, msg(state.lang, "usegptTunnelInvalid"), true);
       return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "usegptSave", field: "tunnelId", value: draft } }] };
+    case "usegptFiles":
     case "usegptDir":
       if (!isAbsolute(draft) || /[\u0000-\u001f\u007f]/.test(draft) || draft.split(/[\\/]+/).includes("..")) return notice(state, msg(state.lang, "usegptDirInvalid"), true);
-      return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "usegptSave", field: "dataDir", value: draft } }] };
+      return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "usegptSave", field: form.intent === "usegptFiles" ? "saveDirectory" : "dataDir", value: draft } }] };
     case "usegptKey":
       if (!form.draft) return notice(state, msg(state.lang, "emptySecret"), true);
       if (state.usegpt?.savedKey) return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "overwriteConfirm", { ref: "env:CONTROL_PLANE_API_KEY" }), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-key-replace" } }, effects: [] };
@@ -896,11 +903,18 @@ function connectionEnterRaw(state: State): { state: State; effects: Effect[] } {
       return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "rowHub"), note: msg(state.lang, u.daemonRunning ? "hubStopConsent" : "hubStartConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-hub" } }, effects: [] };
     case 1:
       if (!u?.tunnelRunning && !u?.configured) return notice(state, msg(state.lang, "usegptConfigureFirst"), true);
+      if (!u.tunnelRunning && u.client?.status === "invalid") return { state: { ...state, usegptOperation: msg(state.lang, "tunnelClientInvalid") }, effects: [] };
+      if (!u.tunnelRunning && u.client?.status === "missing") {
+        const plan = u.client.plan;
+        if (!plan.supported) return { state: { ...state, usegptOperation: plan.guidance }, effects: [] };
+        return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "tunnelInstallTitle"), note: msg(state.lang, "tunnelInstallConsent", { version: plan.version, path: plan.path, url: plan.url }), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-install" } }, effects: [] };
+      }
       return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "rowTunnel"), note: msg(state.lang, u.tunnelRunning ? "tunnelStopConsent" : "tunnelStartConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-tunnel" } }, effects: [] };
     case 2: return { state, effects: [{ type: "service", action: "usegptDiagnose" }] };
     case 3: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptTunnel", field: "text", ...(u?.tunnelId ? { previous: u.tunnelId } : {}) }), effects: [] };
     case 4: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptDir", field: "text", ...(u?.dataDir ? { previous: u.dataDir } : {}) }), effects: [] };
     case 5: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptKey", field: "secret" }), effects: [] };
+    case 7: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptFiles", field: "text", ...(u?.saveDirectory ? { previous: u.saveDirectory } : {}) }), effects: [] };
     case 6: return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "rowRestoreUseGpt"), note: msg(state.lang, "usegptRestoreConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-unlink" } }, effects: [] };
     default: return { state, effects: [] };
   }

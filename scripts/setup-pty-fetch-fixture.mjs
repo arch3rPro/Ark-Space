@@ -39,6 +39,14 @@ http.request = (url, options) => {
 };
 syncBuiltinESMExports();
 globalThis.fetch = async (url, init = {}) => {
+  if (String(url).startsWith("https://persistent.oaistatic.com/tunnel-client/") && init.signal) {
+    const body = new ReadableStream({ start(controller) {
+      controller.enqueue(new Uint8Array(65536));
+      init.signal.addEventListener("abort", () => controller.error(init.signal.reason), { once: true });
+    } });
+    appendFileSync(trace, "TUNNEL:download\n");
+    return new Response(body, { headers: { "Content-Length": "262144" } });
+  }
   if (String(url) !== "https://api.exa.ai/search" || init.method !== "POST") return deny();
   let body;
   try { body = JSON.parse(init.body); } catch { return deny(); }

@@ -235,7 +235,7 @@ def run(entry):
             check('knowledge goal routes to WeKnora managed retrieval guidance', 'knowledge-base list/detail' in session.screen())
             session.send('g\x1b[B\x1b[B\x1b[B\x1b[B\r')
             session.wait('Artifact Hub')
-            check('artifact goal explains required settings without starting services', 'task handoffs' in session.screen() and 'Set Tunnel ID and API key' in session.screen())
+            check('artifact goal explains required settings without starting services', 'Read reports and files' in session.screen() and 'Set Tunnel ID and API key' in session.screen())
             session.send('g\x1b[B\r')
             session.wait('[SearXNG]')
             session.send('\x1b[C')
@@ -548,7 +548,14 @@ def run(entry):
             session.send('\r\x13')
             session.wait('UseGPT configuration saved')
             check('text field preserves spaces in the saved directory', json.loads((home / 'config.json').read_text())['connections']['usegpt']['dataDir'] == data_dir)
-            session.send('\x1b[B')           # API key row
+            session.send('\x1b[B' * 3 + '\r')  # Default storage location
+            session.wait('Default storage location')
+            save_dir = str(home / 'Saved reports')
+            session.send(save_dir)
+            session.send('\r\x13')
+            session.wait('UseGPT configuration saved')
+            check('named file directory is writable and independent of private data', os.path.isdir(save_dir) and json.loads((home / 'config.json').read_text())['connections']['usegpt']['saveDirectory'] == save_dir)
+            session.send('\x1b[A' * 2)       # API key row
             session.send('e')
             session.wait('UseGPT API key')
             session.send(KEY)                   # secret form opens mid-typing
@@ -556,6 +563,24 @@ def run(entry):
             session.send('\r\x13')
             session.wait('UseGPT API key saved')
             check('UseGPT key row advertises consistent actions', all(x in session.screen() for x in ['[e]', '[d]']) and '[p]' not in session.screen() and '[Space]' not in session.screen())
+            before_install = fingerprint(home)
+            session.send('\x1b[A' * 4 + '\r')  # Tunnel row, missing client
+            session.wait('Install and start Tunnel')
+            check('Tunnel dependency consent shows official source and private destination', all(x in session.screen() for x in ['persistent.oaistatic.com', 'SHA-256', '0.0.21', 'tools']))
+            session.send('\r')  # Cancel remains selected by default
+            check('cancelled Tunnel dependency installation stays offline and writes nothing', fingerprint(home) == before_install and trace.read_text() == '')
+            for attempt in (1, 2):
+                session.send('\r')
+                session.wait('Install and start Tunnel')
+                session.send('\x1b[C\r')
+                session.wait('Downloading 25%')
+                check(f'Tunnel download {attempt} shows byte progress and a cancel action', '[Esc]' in session.screen() and 'cancel operation' in session.screen())
+                session.send('\x1b')
+                session.wait('Installation cancelled')
+                session.until(lambda: 'cancel operation' not in session.screen(), 'input restored after cancelling Tunnel download')
+            check('Tunnel installation retries in the same setup session', trace.read_text().splitlines() == ['TUNNEL:download'] * 2)
+            trace.write_text('')
+            session.send('\x1b[B' * 4)  # API key row
             before = fingerprint(home)
             session.send('e')
             session.wait('local storage')

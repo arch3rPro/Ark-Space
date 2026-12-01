@@ -25,7 +25,8 @@ import { getSetupSnapshot, getConnections, loadPreview } from "./data.js";
 import { runOp } from "./commands.js";
 import { verifyNitter } from "../capabilities/x-verify.js";
 import { executeWeknoraVerify } from "../capabilities/weknora-verify.js";
-import { startUseGptService, stopUseGptService, diagnoseUseGpt, UseGptServiceInterrupted } from "../usegpt/services.js";
+import { installTunnelClient, tunnelDownloadSize, TunnelClientError } from "../usegpt/tunnel-client.js";
+import { startUseGptService, stopUseGptService, diagnoseUseGptConnection, UseGptServiceInterrupted } from "../usegpt/services.js";
 import { loadConfig } from "../config/store.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
 import { executeWebSearch } from "../capabilities/web-search.js";
@@ -168,7 +169,8 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
       { component: statusLine, basis: 1 },
     ]));
     // one bottom row: notices show briefly over the global key hints, then fall back
-    statusLine.set(state.status ? " " + (state.statusWarn ? FG(33, state.status) : state.status) : keyBar(state, process.stdout.columns || 80, MENU_W));
+    const footer = state.svcBusy === "installTunnel" && state.usegptOperation ? `[Esc] ${state.usegptOperation}` : state.status;
+    statusLine.set(footer ? " " + (state.statusWarn ? FG(33, footer) : footer) : keyBar(state, process.stdout.columns || 80, MENU_W));
     if (state.status !== lastNotice) {
       lastNotice = state.status;
       if (noticeTimer) clearTimeout(noticeTimer);
@@ -288,7 +290,9 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     const ac = new AbortController();
     serviceAbort = ac;
     ioBusy = true;
-    dispatch({ type: "serviceBusy", on: true });
+    const installingTunnel = action === "usegptTunnelInstallStart";
+    let preparingClient = installingTunnel;
+    dispatch({ type: "serviceBusy", on: true, installingTunnel });
     const connection = action === "wekVerify" ? "weknora" : action === "nitterVerify" ? "nitter" : undefined;
     if (connection) dispatch({ type: "connectionVerifyStart", connection });
     let detail = "";
@@ -303,15 +307,38 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
         ac.signal.throwIfAborted();
         dispatch({ type: "connectionVerifyResult", connection: "nitter", result: { status: result.ok ? "success" : "failure", detail: result.detail, checkedAt: Date.now() } });
       } else if (action === "usegptDiagnose") {
-        const d = await diagnoseUseGpt(options.environment, ac.signal);
+        const d = await diagnoseUseGptConnection(options.environment, ac.signal);
         ac.signal.throwIfAborted();
         detail = d.issues.length ? d.issues.join(", ") : "clean";
         const issueKeys: Record<string, string> = {
+          poll_unknown: "pollUnknown", poll_failing: "pollFailing", poll_unconfirmed: "pollUnconfirmed",
           configuration_incomplete: "usegptIssueConfig", configuration_unreadable: "usegptIssueConfigFile",
           hub_stopped: "usegptIssueHub", hub_unavailable: "usegptIssueHubUnavailable", tunnel_stopped: "usegptIssueTunnel",
         };
-        dispatch({ type: "usegptDiagnosis", issues: d.issues.length ? d.issues.map(issue => msg(state.lang, issueKeys[issue] ?? "svcDiag", { issues: issue })) : [msg(state.lang, "svcDiagClean")] });
+        const lines = d.issues.map(issue => msg(state.lang, issueKeys[issue] ?? "svcDiag", { issues: issue, count: d.polling?.consecutiveFailures ?? 0 }));
+        if (d.polling?.status === "contacted") lines.push(msg(state.lang, "pollContacted"));
+        if (d.polling?.lastSuccess) lines.push(msg(state.lang, "pollLastSuccess", { time: new Date(d.polling.lastSuccess).toLocaleString(state.lang) }));
+        dispatch({ type: "usegptDiagnosis", issues: lines });
       } else {
+        if (installingTunnel) {
+          const started = Date.now();
+          let phase = msg(state.lang, "tunnelConnecting");
+          const show = () => {
+            if (!ac.signal.aborted) dispatch({ type: "usegptOperation", text: `${phase} / ${Math.floor((Date.now() - started) / 1000)}s` });
+          };
+          show();
+          const clock = setInterval(show, 1000);
+          try {
+            await installTunnelClient(options.environment, true, ac.signal, progress => {
+              phase = progress.stage === "downloading" ? msg(state.lang, "tunnelDownloading", { size: tunnelDownloadSize(progress) })
+                : msg(state.lang, { connecting: "tunnelConnecting", verifying: "tunnelVerifying", installing: "tunnelInstalling" }[progress.stage]);
+              show();
+            });
+            ac.signal.throwIfAborted();
+          } finally { clearInterval(clock); }
+          preparingClient = false;
+          dispatch({ type: "usegptOperation", text: msg(state.lang, "tunnelStarting") });
+        }
         const service = action === "usegptHubStart" || action === "usegptHubStop" ? "daemon" : "tunnel";
         const starting = action.endsWith("Start");
         const d = await (starting ? startUseGptService : stopUseGptService)(service, options.environment, ac.signal);
@@ -319,25 +346,28 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
         const running = service === "daemon" ? d.daemonRunning : d.tunnelRunning;
         const good = running === starting;
         detail = `${service === "daemon" ? "Artifact Hub" : "Tunnel"}: ${msg(state.lang, running ? "svcRunning" : "svcStopped")}`;
-        dispatch({ type: "notice", text: detail + (good ? "" : " / " + msg(state.lang, starting ? "svcStartBad" : "svcStopBad")), warn: !good });
-        await refresh();
+        dispatch({ type: "usegptOperation", text: detail + (good ? "" : " / " + msg(state.lang, starting ? "svcStartBad" : "svcStopBad")) });
       }
     } catch (error) {
       if (connection) {
         dispatch({ type: "connectionVerifyResult", connection, result: { status: ac.signal.aborted ? "cancelled" : "failure", detail: ac.signal.aborted ? "cancelled" : "unknown", checkedAt: Date.now() } });
       } else if (ac.signal.aborted || error instanceof UseGptServiceInterrupted) {
         const mutation = action !== "usegptDiagnose";
-        dispatch({ type: "notice", text: msg(state.lang, mutation ? "serviceInterrupted" : "serviceCancelled"), warn: mutation });
+        dispatch({ type: "usegptOperation", text: msg(state.lang, preparingClient ? "tunnelInstallCancelled" : mutation ? "serviceInterrupted" : "serviceCancelled") });
+      } else if (error instanceof TunnelClientError) {
+        dispatch({ type: "usegptOperation", text: `${error.code}: ${error.message}` });
       } else {
         const message = error instanceof Error ? error.message : "unexpected error";
         const reason = message.startsWith("Setup:") ? message.slice(6).trim() : "(details suppressed)";
-        dispatch({ type: "notice", text: msg(state.lang, action.endsWith("Stop") ? "stopBad" : "startBad", { reason }), warn: true });
+        dispatch({ type: "usegptOperation", text: msg(state.lang, action.endsWith("Stop") ? "stopBad" : "startBad", { reason }) });
       }
     } finally {
-      await refresh();
-      serviceAbort = undefined;
-      ioBusy = false;
-      dispatch({ type: "serviceBusy", on: false });
+      try { await refresh(); }
+      finally {
+        serviceAbort = undefined;
+        ioBusy = false;
+        dispatch({ type: "serviceBusy", on: false });
+      }
     }
   }
 
@@ -416,6 +446,7 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
   }
 
   function fireButton(event: string): void {
+    if (event === "cancelService") { serviceAbort?.abort(); return; }
     if (ioBusy || state.modal || state.testing || state.svcBusy) return;
     switch (event) {
       case "enter": dispatch({ type: "enter" }); break;

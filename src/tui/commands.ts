@@ -10,6 +10,7 @@ import {
   updateSetupInstance, removeSetupInstance, saveWeknoraConnection, saveNitterConnection, removeNitterConnection, removeWeknoraConnection, saveUseGptKey, removeConnectionKey,
 } from "../config/manage.js";
 import { addSearxngInstance, loadConfig } from "../config/store.js";
+import { prepareSaveDirectory } from "../usegpt/named-files.js";
 import { saveUseGptConfig, removeUseGptConfig } from "../config/usegpt.js";
 import { UseGptConfigSchema, USEGPT_API_KEY_VARIABLE } from "../config/schema.js";
 import type { ArkSpacePaths } from "../config/paths.js";
@@ -68,10 +69,14 @@ export async function runOp(paths: ArkSpacePaths, environment: NodeJS.ProcessEnv
         const parsed = UseGptConfigSchema.safeParse({
           enabled: saved?.enabled ?? true,
           tunnelId: op.field === "tunnelId" ? op.value : saved?.tunnelId,
+          saveDirectory: op.field === "saveDirectory" ? op.value : saved?.saveDirectory,
           dataDir: op.field === "dataDir" ? op.value : saved?.dataDir,
           apiKeyRef: `env:${USEGPT_API_KEY_VARIABLE}`,
         });
         if (!parsed.success) return { ok: false, reason: "Use a tunnel_ ID and an absolute local data directory." };
+        if (op.field === "saveDirectory") {
+          try { await prepareSaveDirectory(op.value); } catch { return { ok: false, reason: "Choose a writable file save folder." }; }
+        }
         await saveUseGptConfig(paths, parsed.data);
         return { ok: true };
       }

@@ -1,3 +1,5 @@
+import { installTunnelClient, tunnelInstallPlan, TunnelClientError } from "../src/usegpt/tunnel-client.js";
+import { startUseGptService } from "../src/usegpt/services.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resolveArkSpacePaths } from "../src/config/paths.js";
 import { runSetupTui } from "../src/tui/index.js";
@@ -24,6 +26,8 @@ vi.mock("../src/tui/port.js", async importOriginal => ({
 vi.mock("../src/tui/data.js", () => ({ getConnections: vi.fn(), getSetupSnapshot: vi.fn(), loadPreview: vi.fn() }));
 vi.mock("../src/capabilities/x-verify.js", () => ({ verifyNitter: vi.fn() }));
 vi.mock("../src/capabilities/weknora-verify.js", () => ({ executeWeknoraVerify: vi.fn() }));
+vi.mock("../src/usegpt/tunnel-client.js", async importOriginal => ({ ...await importOriginal<typeof import("../src/usegpt/tunnel-client.js")>(), installTunnelClient: vi.fn() }));
+vi.mock("../src/usegpt/services.js", async importOriginal => ({ ...await importOriginal<typeof import("../src/usegpt/services.js")>(), startUseGptService: vi.fn() }));
 const snapshot = { providers: [], providerOrder: [] };
 const connections = { weknora: null, nitter: null, usegpt: null, errors: [] };
 const options = { paths: resolveArkSpacePaths({ ARKSPACE_HOME: "/unused-lifecycle-fixture" }), environment: {}, language: () => "en" as const, provider: "weknora" };
@@ -112,6 +116,58 @@ it("offers goals on empty standalone entry, reopens with g, and treats g as ordi
   expect(host.lateCalls).toBe(0);
 });
 
+async function openTunnelInstall() {
+  vi.mocked(getConnections).mockResolvedValue({ ...connections, usegpt: {
+    configured: true, daemonRunning: true, tunnelRunning: false, issues: [], keySource: "file", savedKey: true,
+    client: { status: "missing", plan: tunnelInstallPlan(options.environment, "linux", "x64") },
+  } });
+  const operation = runSetupTui({ ...options, provider: "usegpt" });
+  await vi.waitFor(() => expect(getConnections).toHaveBeenCalledTimes(1));
+  await Promise.resolve();
+  send("\x1b[B"); send("\r");
+  expect(host.modals.at(-1)).toContain("Install and start Tunnel");
+  expect(installTunnelClient).not.toHaveBeenCalled();
+  send("\x1b[C"); send("\r");
+  await vi.waitFor(() => expect(installTunnelClient).toHaveBeenCalledTimes(1));
+  return { operation };
+}
+it("Esc cancels the consented Tunnel download without starting a service or closing setup", async () => {
+  vi.mocked(installTunnelClient).mockImplementation(async (_environment, _confirmed, signal) => new Promise((_done, reject) => {
+    signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+  }));
+  const { operation } = await openTunnelInstall();
+  const signal = vi.mocked(installTunnelClient).mock.calls[0]![2]!;
+  send("\x1b");
+  expect(signal.aborted).toBe(true);
+  await vi.waitFor(() => expect(getConnections).toHaveBeenCalledTimes(2));
+  expect(startUseGptService).not.toHaveBeenCalled();
+  expect(host.stopped).toBe(false);
+  send("\x03"); await operation;
+  expect(host.lateCalls).toBe(0);
+});
+it("starts Tunnel only after the consented client installation completes", async () => {
+  vi.mocked(installTunnelClient).mockResolvedValue("/private/tunnel-client");
+  vi.mocked(startUseGptService).mockResolvedValue({ ok: true, configured: true, daemonRunning: true, tunnelRunning: true,
+    client: { status: "ready", path: "/private/tunnel-client", plan: tunnelInstallPlan(options.environment) },
+    configFile: "/private/config.json", dataDir: "/private/hub", issues: [], next: "arks setup usegpt", evidence: "local" });
+  const { operation } = await openTunnelInstall();
+  await vi.waitFor(() => expect(startUseGptService).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(startUseGptService).mock.calls[0]?.[0]).toBe("tunnel");
+  expect(vi.mocked(installTunnelClient).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startUseGptService).mock.invocationCallOrder[0]!);
+  await vi.waitFor(() => expect(getConnections).toHaveBeenCalledTimes(2));
+  expect(host.frames.at(-1)).toContain("Tunnel: running");
+  send("\x03"); await operation;
+  expect(host.lateCalls).toBe(0);
+});
+it("Tunnel download errors remain visible on the UseGPT page after refresh", async () => {
+  vi.mocked(installTunnelClient).mockRejectedValue(new TunnelClientError("checksum_failed", "Retry installation."));
+  const { operation } = await openTunnelInstall();
+  await vi.waitFor(() => expect(getConnections).toHaveBeenCalledTimes(2));
+  expect(host.frames.at(-1)).toContain("checksum_failed");
+  expect(startUseGptService).not.toHaveBeenCalled();
+  send("\x03"); await operation;
+  expect(host.lateCalls).toBe(0);
+});
 it("never enters the alternate-screen engine for an already-aborted session", async () => {
   const controller = new AbortController(); controller.abort();
   await runSetupTui({ ...options, signal: controller.signal });

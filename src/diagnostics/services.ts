@@ -6,13 +6,15 @@ import { resolveWeknoraConnection } from "../config/weknora.js";
 import { resolveNitterConnection } from "../config/nitter.js";
 import { USEGPT_API_KEY_VARIABLE } from "../config/schema.js";
 import type { ArkSpacePaths } from "../config/paths.js";
+import { defaultSaveDirectory } from "../usegpt/save-directory.js";
 import { PROVIDER_IDS, type ProviderId } from "../protocol/types.js";
 import { diagnoseUseGpt } from "../usegpt/services.js";
 
 export type ConnectionId = "weknora" | "nitter" | "usegpt";
 export interface UseGptStatus {
+  client?: Awaited<ReturnType<typeof diagnoseUseGpt>>["client"];
   configured: boolean; daemonRunning: boolean; tunnelRunning: boolean; issues: string[];
-  tunnelId?: string | undefined; dataDir?: string | undefined;
+  tunnelId?: string | undefined; dataDir?: string | undefined; saveDirectory?: string;
   keySource: "missing" | "file" | "environment" | "invalid"; savedKey: boolean; sharedProviders?: ProviderId[];
 }
 export interface ConnectionSnapshot {
@@ -57,8 +59,8 @@ export async function getConnections(paths: ArkSpacePaths, environment: NodeJS.P
         ? (typeof external === "string" && validateCredentialValue(external) ? "environment" : "invalid")
         : savedKey ? "file" : "missing";
       return {
-        configured: d.configured, daemonRunning: d.daemonRunning, tunnelRunning: d.tunnelRunning, issues: d.issues,
-        tunnelId: ug?.tunnelId, dataDir: ug?.dataDir, keySource, savedKey,
+        client: d.client, configured: d.configured, daemonRunning: d.daemonRunning, tunnelRunning: d.tunnelRunning, issues: d.issues,
+        tunnelId: ug?.tunnelId, dataDir: ug?.dataDir, saveDirectory: ug?.saveDirectory ?? defaultSaveDirectory(environment), keySource, savedKey,
         sharedProviders: PROVIDER_IDS.filter(id => config.providers[id]?.keyRefs.some(ref => ref === `env:${USEGPT_API_KEY_VARIABLE}`)),
       };
     }),
