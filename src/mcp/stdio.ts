@@ -24,6 +24,9 @@ export function serveArkSpaceStdio(options: InvokeOptions = {}, chatGpt = false)
       process.stderr.write(`arks mcp: ${message}\n`);
     });
   };
+  // The SDK's stdio reader handles data and errors. EOF must also detach
+  // long-lived tool calls when a host closes its input without sending SIGTERM.
+  process.stdin.once("end", close);
   process.once("SIGINT", close);
   process.once("SIGTERM", close);
   return handle;
