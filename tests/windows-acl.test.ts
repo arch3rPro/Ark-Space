@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { join, parse } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { assertPrivateWindowsPaths, WindowsAclInspector } from "../src/io/windows-acl.js";
 
 vi.mock("node:child_process", async importOriginal => {
@@ -28,6 +28,8 @@ vi.mock("node:fs", () => ({
 }));
 
 const initialStore = { ...store };
+const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT ?? process.cwd();
+beforeEach(() => { vi.stubEnv("SystemRoot", systemRoot); });
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
@@ -36,18 +38,16 @@ afterEach(() => {
 
 it("fails closed without disclosing a path when the ACL inspector cannot start", async () => {
   const { spawn: launch } = await vi.importActual<typeof import("node:child_process")>("node:child_process");
-  vi.stubEnv("SystemRoot", process.cwd());
   store.readable = false;
   vi.mocked(spawn).mockImplementationOnce(() => launch(join(process.cwd(), "missing-acl-tool.exe")));
   await expect(assertPrivateWindowsPaths(join(process.cwd(), "private-fixture"))).rejects.toMatchObject({
     reason: "unavailable", message: "Cannot verify Windows access controls.",
   });
   expect(spawn).toHaveBeenCalledOnce();
-  expect(vi.mocked(spawn).mock.calls[0]?.[0]).toBe(join(process.cwd(), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"));
+  expect(vi.mocked(spawn).mock.calls[0]?.[0]).toBe(join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"));
 });
 
 it.each(["publisher", "link"])("rejects a Store package with an invalid %s before execution", async kind => {
-  vi.stubEnv("SystemRoot", process.cwd());
   if (kind === "link") store.linked = true;
   else store.publisher = "CN=Untrusted";
   await expect(assertPrivateWindowsPaths(process.cwd())).rejects.toMatchObject({ reason: "unavailable" });
@@ -55,23 +55,52 @@ it.each(["publisher", "link"])("rejects a Store package with an invalid %s befor
 });
 
 it("uses one inspector for successive checks and observes a changed verdict on the same path", async () => {
-  const { spawn: launch } = await vi.importActual<typeof import("node:child_process")>("node:child_process");
-  vi.stubEnv("SystemRoot", process.cwd());
-  const path = join(process.cwd(), "private-fixture-你好");
+  const { createHash } = await import("node:crypto");
+  const path = join(process.cwd(), "private-fixture 你好-😀");
+  // Check the exact bytes on both requests without putting the path in the fixture's argv.
+  const digest = createHash("sha256").update(path, "utf16le").digest("hex");
   const script = `
+    const { createHash } = require('node:crypto');
     let count = 0;
-    require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
-      if (Buffer.from(line, 'base64').toString('utf16le') !== process.argv[1]) process.exit(1);
+    const input = require('node:readline').createInterface({ input: process.stdin });
+    input.on('line', line => {
+      const bytes = Buffer.from(line, 'base64');
+      if (createHash('sha256').update(bytes).digest('hex') !== process.argv[1]) process.exit(42);
       console.log(++count === 1 ? 'private' : 'unsafe');
     });
+    input.on('close', () => { if (count !== 2) process.exitCode = 43; });
   `;
-  vi.mocked(spawn).mockImplementationOnce(() => launch(process.execPath, ["-e", script, path]));
+  const fixture = await mockInspector(script, digest);
   const inspector = new WindowsAclInspector();
   try {
     await inspector.check(path);
     await expect(inspector.check(path)).rejects.toMatchObject({ reason: "unsafe", message: "Windows access controls must be private." });
   } finally { await inspector.close(); }
+  expect(fixture.exitCode).toBe(0);
   expect(spawn).toHaveBeenCalledOnce();
-  expect(vi.mocked(spawn).mock.calls[0]?.[0]).toBe(join(parse(process.cwd()).root, "Program Files", "WindowsApps", store.name, "pwsh.exe"));
+  expect(vi.mocked(spawn).mock.calls[0]?.[0]).toBe(join(parse(systemRoot).root, "Program Files", "WindowsApps", store.name, "pwsh.exe"));
   expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain("private-fixture");
 });
+
+it.each([
+  ["empty", ""], ["partial", "priv"], ["invalid", "unexpected\n"],
+] as const)("fails closed on %s inspector output", async (_kind, reply) => {
+  const fixture = await mockInspector(`process.stdin.once('data', () => process.stdout.end(${JSON.stringify(reply)}, () => process.exit(0)))`);
+  await expect(assertPrivateWindowsPaths(join(process.cwd(), "private-fixture"))).rejects.toMatchObject({
+    reason: "unavailable", message: "Cannot verify Windows access controls.",
+  });
+  expect(fixture.exitCode).toBe(0);
+  expect(spawn).toHaveBeenCalledOnce();
+});
+
+async function mockInspector(script: string, ...args: string[]) {
+  const { spawn: launch } = await vi.importActual<typeof import("node:child_process")>("node:child_process");
+  const fixture: { exitCode?: number | null } = {};
+  vi.mocked(spawn).mockImplementationOnce(() => {
+    // Keep the actual Windows system root and isolate the child from worker-specific variables.
+    const child = launch(process.execPath, ["-e", script, ...args], { env: { SystemRoot: systemRoot } });
+    child.once("close", code => { fixture.exitCode = code; });
+    return child;
+  });
+  return fixture;
+}

@@ -11,33 +11,6 @@ import process from "node:process";
 import { Command, CommanderError } from "commander";
 import { ZodError } from "zod";
 
-import {
-  executeBrowserClose,
-  executeBrowserInteract,
-  executeBrowserOpen,
-  executeBrowserSnapshot,
-  executeBrowserStatus,
-} from "../capabilities/browser.js";
-import { executeCodeContext } from "../capabilities/code-context.js";
-import {
-  executeMonitorCreate,
-  executeMonitorDelete,
-  executeMonitorList,
-  executeMonitorPause,
-  executeMonitorResume,
-  executeMonitorRunGet,
-  executeMonitorRuns,
-  executeMonitorStatus,
-  executeMonitorTrigger,
-  executeMonitorUpdate,
-} from "../capabilities/monitor.js";
-import { executeResearch } from "../capabilities/research.js";
-import { executeWebCrawl } from "../capabilities/web-crawl.js";
-import { executeWebExtract } from "../capabilities/web-extract.js";
-import { executeWebFetch } from "../capabilities/web-fetch.js";
-import { executeWebMap } from "../capabilities/web-map.js";
-import { executeWebRelated } from "../capabilities/web-related.js";
-import { executeWebSearch } from "../capabilities/web-search.js";
 import { DaemonEndpointError, serveUseGptDaemon, daemonRequest, daemonStatus, defaultDaemonDataDir, normalizeDaemonDataDir, stopUseGptDaemon } from "../usegpt/daemon.js";
 import { runSetup } from "./setup.js";
 import { CliUpdateError, runCliUpdate } from "./update.js";
@@ -46,8 +19,6 @@ import { buildDiagnosticPlan, renderDiagnostic } from "./diagnostics.js";
 import type { SetupService } from "../diagnostics/readiness.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
 import { fileURLToPath } from "node:url";
-import { findTunnelClient, installTunnelClient, tunnelDownloadSize, tunnelInstallPlan, TunnelClientError } from "../usegpt/tunnel-client.js";
-import { configuredUseGptDataDir, diagnoseUseGptConnection, startUseGptServices, UseGptServiceInterrupted } from "../usegpt/services.js";
 import { resolveArkSpacePaths } from "../config/paths.js";
 import { defaultConfig, getProviderConfig, getSearxngConfig, isToolEnabled, type ArkSpaceConfig } from "../config/schema.js";
 import { addEnvironmentKey, addSearxngInstance, configureSearxng, loadConfig } from "../config/store.js";
@@ -83,8 +54,6 @@ import {
 import { invokeCapability, isCapability } from "../protocol/invoke.js";
 import { UseGptInputSchemas, useGptFailure, type UseGptCapability } from "../protocol/usegpt-schema.js";
 import { X_CAPABILITIES, xFailure, type XCapability, type XFailureReason } from "../protocol/x-schema.js";
-import { weknoraVerifyFailure } from "../protocol/weknora-schema.js";
-import { WeknoraRetrievalEnvelopeSchemas } from "../protocol/weknora-retrieval-schema.js";
 import {
   PROTOCOL_VERSION,
   PROVIDER_IDS,
@@ -102,16 +71,6 @@ import {
   type WebMapProviderId,
   type WebRelatedInput,
 } from "../protocol/types.js";
-import {
-  createCodeContextProviderRegistry,
-  createCrawlProviderRegistry,
-  createExtractProviderRegistry,
-  createFetchProviderRegistry,
-  createMapProviderRegistry,
-  createRelatedProviderRegistry,
-  createResearchProviderRegistry,
-  createSearchProviderRegistry,
-} from "../providers/registry.js";
 
 const MAX_INPUT_BYTES = 1_048_576;
 // Capture before credential bootstrap so setup can distinguish external overrides from local keys.
@@ -156,6 +115,7 @@ program.command("setup").argument("[service]", "exa, tavily, firecrawl, searxng,
   .action(async (provider: string | undefined, options: { lang?: string; start?: boolean }) => {
     if (options.start) {
       if (provider !== "usegpt") throw new Error("--start requires setup usegpt.");
+      const { startUseGptServices, UseGptServiceInterrupted } = await import("../usegpt/services.js");
       try {
         const result = await startUseGptServices(originalEnvironment, operationController.signal);
         process.stdout.write(`${JSON.stringify(result)}\n`);
@@ -329,11 +289,17 @@ for (const mode of ["once", "run"] as const) workerCommand.command(mode)
     }
   });
 useGptCommand.command("diagnose").description("Check UseGPT configuration, Hub, and Tunnel").option("--json", "Write JSON").action(async (options: { json?: boolean }) => {
+  const { diagnoseUseGptConnection } = await import("../usegpt/services.js");
   const result = await diagnoseUseGptConnection(originalEnvironment, operationController.signal);
   process.stdout.write(`${options.json ? JSON.stringify(result) : `Configuration: ${result.configured}; Hub: ${result.daemonRunning}; Tunnel: ${result.tunnelRunning}; OpenAI contact: ${result.polling?.status ?? "not checked"}; next: ${result.ok ? "try saving from ChatGPT" : result.next}`}\n`);
   if (!result.ok) process.exitCode = 1;
 });
 
+
+async function configuredDataDir() {
+  const { configuredUseGptDataDir } = await import("../usegpt/services.js");
+  return configuredUseGptDataDir(originalEnvironment);
+}
 
 const tunnelCommand = useGptCommand.command("tunnel").description("Manage the background Secure MCP Tunnel");
 const tunnelState = (dataDir: string) => join(normalizeDaemonDataDir(dataDir), ".tunnel", "tunnel.json");
@@ -342,6 +308,7 @@ const tunnelAlive = (pid: number) => { try { process.kill(pid, 0); return true; 
 tunnelCommand.command("install").description("Install the pinned official Tunnel client in the private ArkSpace tools directory")
   .option("--confirm", "Authorize downloading and installing the official client")
   .action(async (options: { confirm?: boolean }) => {
+    const { installTunnelClient, tunnelDownloadSize, tunnelInstallPlan, TunnelClientError } = await import("../usegpt/tunnel-client.js");
     const plan = tunnelInstallPlan(originalEnvironment);
     try {
       const path = await installTunnelClient(originalEnvironment, options.confirm === true, operationController.signal, progress => {
@@ -359,8 +326,9 @@ tunnelCommand.command("install").description("Install the pinned official Tunnel
     }
   });
 tunnelCommand.command("start").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => {
-  const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredUseGptDataDir(originalEnvironment)); const current = await tunnelRead(dataDir);
+  const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredDataDir()); const current = await tunnelRead(dataDir);
   if (current && tunnelAlive(current.pid)) { process.stdout.write(`${JSON.stringify({ ok: true, running: true, pid: current.pid, dataDir, logPath: current.logPath })}\n`); return; }
+  const { findTunnelClient, TunnelClientError } = await import("../usegpt/tunnel-client.js");
   try { await findTunnelClient(originalEnvironment); }
   catch (error) {
     process.stdout.write(`${JSON.stringify({ ok: false, running: false, error: { code: error instanceof TunnelClientError ? error.code : "client_invalid", message: error instanceof TunnelClientError ? error.message : "Check the Tunnel client executable." }, dataDir })}\n`);
@@ -380,8 +348,8 @@ tunnelCommand.command("start").option("--data-dir <path>", "Hub data directory")
   process.stdout.write(`${JSON.stringify(result)}\n`);
   if (!("ok" in result) || !result.ok) process.exitCode = 1;
 });
-tunnelCommand.command("status").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => { const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredUseGptDataDir(originalEnvironment)); const state = await tunnelRead(dataDir); const running = Boolean(state && tunnelAlive(state.pid)); process.stdout.write(`${JSON.stringify({ ok: true, running, dataDir, ...(running ? state : {}) })}\n`); });
-tunnelCommand.command("stop").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => { const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredUseGptDataDir(originalEnvironment)); const state = await tunnelRead(dataDir); if (state && tunnelAlive(state.pid)) { process.kill(state.pid, "SIGTERM"); const deadline = Date.now() + 5_000; while (tunnelAlive(state.pid) && Date.now() < deadline) await new Promise(resolveDelay => setTimeout(resolveDelay, 50)); } const running = Boolean(state && tunnelAlive(state.pid)); process.stdout.write(`${JSON.stringify({ ok: !running, running, dataDir })}\n`); if (running) process.exitCode = 1; });
+tunnelCommand.command("status").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => { const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredDataDir()); const state = await tunnelRead(dataDir); const running = Boolean(state && tunnelAlive(state.pid)); process.stdout.write(`${JSON.stringify({ ok: true, running, dataDir, ...(running ? state : {}) })}\n`); });
+tunnelCommand.command("stop").option("--data-dir <path>", "Hub data directory").action(async (options: { dataDir?: string }) => { const dataDir = normalizeDaemonDataDir(options.dataDir ?? await configuredDataDir()); const state = await tunnelRead(dataDir); if (state && tunnelAlive(state.pid)) { process.kill(state.pid, "SIGTERM"); const deadline = Date.now() + 5_000; while (tunnelAlive(state.pid) && Date.now() < deadline) await new Promise(resolveDelay => setTimeout(resolveDelay, 50)); } const running = Boolean(state && tunnelAlive(state.pid)); process.stdout.write(`${JSON.stringify({ ok: !running, running, dataDir })}\n`); if (running) process.exitCode = 1; });
 
 
 for (const group of ["project", "task", "artifact", "handoff", "storage", "delete"]) {
@@ -415,7 +383,7 @@ for (const group of ["project", "task", "artifact", "handoff", "storage", "delet
           input.content = await readUseGptContent(options.inputFile);
         }
         await writeUseGptCommand(capability, input);
-      } catch (error) { writeMachineFailure(capability, error); }
+      } catch (error) { await writeMachineFailure(capability, error); }
     });
   }
 }
@@ -423,7 +391,7 @@ for (const group of ["project", "task", "artifact", "handoff", "storage", "delet
 const artifactCommand = useGptCommand.commands.find(command => command.name() === "artifact")!;
 artifactCommand.command("export").argument("<artifactId>").requiredOption("--revision <number>", "Fixed revision").requiredOption("--output-dir <path>", "Existing private output directory").option("--json", "Write JSON").action(async (artifactId: string, options: { revision: string; outputDir: string }) => {
   const { UseGptHubStore } = await import("../usegpt/hub-store.js");
-  const store = await UseGptHubStore.open(await configuredUseGptDataDir(originalEnvironment));
+  const store = await UseGptHubStore.open(await configuredDataDir());
   let directory: string | undefined;
   try {
     const { artifact, stream } = await store.exportArtifact({ artifactId, revision: parseIntegerOption(options.revision, "--revision") });
@@ -597,7 +565,7 @@ useGptCommand.command("start")
       const mode = options.mode;
       if (mode !== "chat" && mode !== "search" && mode !== "deep-research" && mode !== "image") throw new ProviderError("--mode must be chat, search, deep-research, or image.", { kind: "invalid-request" });
       await writeCommandResult(await invokeCapability("usegpt.task.start", { protocolVersion: PROTOCOL_VERSION, capability: "usegpt.task.start", input: { requestId: String(options.requestId), prompt: String(options.prompt), mode, timeoutMs: parseIntegerOption(options.timeoutMs, "--timeout-ms"), files, confirmed: true } }, { originalEnvironment, signal: operationController.signal }), true);
-    } catch (error) { writeMachineFailure("usegpt.task.start", error); }
+    } catch (error) { await writeMachineFailure("usegpt.task.start", error); }
   });
 useGptCommand.command("get").argument("<taskId>").option("--json", "Write the protocol JSON envelope").action(async (taskId: string) => {
   await writeUseGptCommand("usegpt.task.get", { taskId });
@@ -735,7 +703,7 @@ program
   .option("--input-file <path>", "UTF-8 content file for usegpt.artifact.publish_inline only (at most 1 MiB)")
   .action(async (capability: string, options: { input: string; inputFile?: string }) => {
     if (!isCapability(capability)) {
-      writeMachineFailure(capability, new ProviderError(`Unsupported capability: ${capability}`, { kind: "invalid-request" }));
+      await writeMachineFailure(capability, new ProviderError(`Unsupported capability: ${capability}`, { kind: "invalid-request" }));
       return;
     }
     try {
@@ -746,7 +714,7 @@ program
         const paths = resolveArkSpacePaths(originalEnvironment);
         const config = await loadConfig(paths.config);
         if (!isToolEnabled(config, capability)) {
-          writeMachineFailure(capability, new ProviderError(`Capability is disabled by configuration: ${capability}`, { kind: "invalid-request" }));
+          await writeMachineFailure(capability, new ProviderError(`Capability is disabled by configuration: ${capability}`, { kind: "invalid-request" }));
           return;
         }
         environment = await loadCredentialEnvironment(paths.credentials, originalEnvironment);
@@ -768,7 +736,7 @@ program
       }
       writeMachineResult(await invokeCapability(capability, value, { originalEnvironment, ...(environment ? { environment } : {}), signal: operationController.signal }));
     } catch (error) {
-      writeMachineFailure(capability, error);
+      await writeMachineFailure(capability, error);
     }
   });
 
@@ -1067,45 +1035,82 @@ async function monitorContext() {
   return { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal };
 }
 
-async function runMonitorCreate(input: ReturnType<typeof parseMonitorCreateRequest>) { return executeMonitorCreate(input, await monitorContext()); }
-async function runMonitorList(input: ReturnType<typeof parseMonitorListRequest>) { return executeMonitorList(input, await monitorContext()); }
-async function runMonitorStatus(input: ReturnType<typeof parseMonitorStatusRequest>) { return executeMonitorStatus(input, await monitorContext()); }
-async function runMonitorUpdate(input: ReturnType<typeof parseMonitorUpdateRequest>) { return executeMonitorUpdate(input, await monitorContext()); }
-async function runMonitorPause(input: ReturnType<typeof parseMonitorPauseRequest>) { return executeMonitorPause(input, await monitorContext()); }
-async function runMonitorResume(input: ReturnType<typeof parseMonitorResumeRequest>) { return executeMonitorResume(input, await monitorContext()); }
-async function runMonitorTrigger(input: ReturnType<typeof parseMonitorTriggerRequest>) { return executeMonitorTrigger(input, await monitorContext()); }
-async function runMonitorDelete(input: ReturnType<typeof parseMonitorDeleteRequest>) { return executeMonitorDelete(input, await monitorContext()); }
-async function runMonitorRuns(input: ReturnType<typeof parseMonitorRunsRequest>) { return executeMonitorRuns(input, await monitorContext()); }
-async function runMonitorRunGet(input: ReturnType<typeof parseMonitorRunGetRequest>) { return executeMonitorRunGet(input, await monitorContext()); }
+async function runMonitorCreate(input: ReturnType<typeof parseMonitorCreateRequest>) {
+  const { executeMonitorCreate } = await import("../capabilities/monitor.js");
+  return executeMonitorCreate(input, await monitorContext());
+}
+async function runMonitorList(input: ReturnType<typeof parseMonitorListRequest>) {
+  const { executeMonitorList } = await import("../capabilities/monitor.js");
+  return executeMonitorList(input, await monitorContext());
+}
+async function runMonitorStatus(input: ReturnType<typeof parseMonitorStatusRequest>) {
+  const { executeMonitorStatus } = await import("../capabilities/monitor.js");
+  return executeMonitorStatus(input, await monitorContext());
+}
+async function runMonitorUpdate(input: ReturnType<typeof parseMonitorUpdateRequest>) {
+  const { executeMonitorUpdate } = await import("../capabilities/monitor.js");
+  return executeMonitorUpdate(input, await monitorContext());
+}
+async function runMonitorPause(input: ReturnType<typeof parseMonitorPauseRequest>) {
+  const { executeMonitorPause } = await import("../capabilities/monitor.js");
+  return executeMonitorPause(input, await monitorContext());
+}
+async function runMonitorResume(input: ReturnType<typeof parseMonitorResumeRequest>) {
+  const { executeMonitorResume } = await import("../capabilities/monitor.js");
+  return executeMonitorResume(input, await monitorContext());
+}
+async function runMonitorTrigger(input: ReturnType<typeof parseMonitorTriggerRequest>) {
+  const { executeMonitorTrigger } = await import("../capabilities/monitor.js");
+  return executeMonitorTrigger(input, await monitorContext());
+}
+async function runMonitorDelete(input: ReturnType<typeof parseMonitorDeleteRequest>) {
+  const { executeMonitorDelete } = await import("../capabilities/monitor.js");
+  return executeMonitorDelete(input, await monitorContext());
+}
+async function runMonitorRuns(input: ReturnType<typeof parseMonitorRunsRequest>) {
+  const { executeMonitorRuns } = await import("../capabilities/monitor.js");
+  return executeMonitorRuns(input, await monitorContext());
+}
+async function runMonitorRunGet(input: ReturnType<typeof parseMonitorRunGetRequest>) {
+  const { executeMonitorRunGet } = await import("../capabilities/monitor.js");
+  return executeMonitorRunGet(input, await monitorContext());
+}
 
 async function runBrowserOpen(input: ReturnType<typeof parseBrowserOpenRequest>) {
   const paths = resolveArkSpacePaths();
+  const { executeBrowserOpen } = await import("../capabilities/browser.js");
   return executeBrowserOpen(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
 }
 
 async function runBrowserSnapshot(input: ReturnType<typeof parseBrowserSnapshotRequest>) {
   const paths = resolveArkSpacePaths();
+  const { executeBrowserSnapshot } = await import("../capabilities/browser.js");
   return executeBrowserSnapshot(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
 }
 
 async function runBrowserInteract(input: ReturnType<typeof parseBrowserInteractRequest>) {
   const paths = resolveArkSpacePaths();
+  const { executeBrowserInteract } = await import("../capabilities/browser.js");
   return executeBrowserInteract(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
 }
 
 async function runBrowserStatus(input: ReturnType<typeof parseBrowserStatusRequest>) {
   const paths = resolveArkSpacePaths();
+  const { executeBrowserStatus } = await import("../capabilities/browser.js");
   return executeBrowserStatus(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
 }
 
 async function runBrowserClose(input: ReturnType<typeof parseBrowserCloseRequest>) {
   const paths = resolveArkSpacePaths();
+  const { executeBrowserClose } = await import("../capabilities/browser.js");
   return executeBrowserClose(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
 }
 
 async function runResearch(input: ResearchInput) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeResearch } = await import("../capabilities/research.js");
+  const { createResearchProviderRegistry } = await import("../providers/registry.js");
   return executeResearch(input, {
     config,
     statePath: paths.state,
@@ -1117,6 +1122,8 @@ async function runResearch(input: ResearchInput) {
 async function runCodeContext(input: CodeContextInput) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeCodeContext } = await import("../capabilities/code-context.js");
+  const { createCodeContextProviderRegistry } = await import("../providers/registry.js");
   return executeCodeContext(input, {
     config,
     statePath: paths.state,
@@ -1127,6 +1134,8 @@ async function runCodeContext(input: CodeContextInput) {
 async function runWebRelated(input: WebRelatedInput) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeWebRelated } = await import("../capabilities/web-related.js");
+  const { createRelatedProviderRegistry } = await import("../providers/registry.js");
   return executeWebRelated(input, {
     config,
     statePath: paths.state,
@@ -1137,6 +1146,8 @@ async function runWebRelated(input: WebRelatedInput) {
 async function runWebSearch(input: ReturnType<typeof resolveWebSearchInput>) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeWebSearch } = await import("../capabilities/web-search.js");
+  const { createSearchProviderRegistry } = await import("../providers/registry.js");
   return executeWebSearch(input, {
     config,
     statePath: paths.state,
@@ -1148,6 +1159,8 @@ signal: operationController.signal,
 async function runWebCrawl(input: WebCrawlInput) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeWebCrawl } = await import("../capabilities/web-crawl.js");
+  const { createCrawlProviderRegistry } = await import("../providers/registry.js");
   return executeWebCrawl(input, {
     config,
     statePath: paths.state,
@@ -1159,6 +1172,8 @@ async function runWebCrawl(input: WebCrawlInput) {
 async function runWebExtract(input: WebExtractInput) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeWebExtract } = await import("../capabilities/web-extract.js");
+  const { createExtractProviderRegistry } = await import("../providers/registry.js");
   return executeWebExtract(input, {
     config,
     statePath: paths.state,
@@ -1170,6 +1185,8 @@ async function runWebExtract(input: WebExtractInput) {
 async function runWebFetch(input: WebFetchInput) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeWebFetch } = await import("../capabilities/web-fetch.js");
+  const { createFetchProviderRegistry } = await import("../providers/registry.js");
   return executeWebFetch(input, {
     config,
     statePath: paths.state,
@@ -1180,6 +1197,8 @@ async function runWebFetch(input: WebFetchInput) {
 async function runWebMap(input: WebMapInput) {
   const paths = resolveArkSpacePaths();
   const config = await loadConfig(paths.config);
+  const { executeWebMap } = await import("../capabilities/web-map.js");
+  const { createMapProviderRegistry } = await import("../providers/registry.js");
   return executeWebMap(input, {
     config,
     statePath: paths.state,
@@ -1228,7 +1247,7 @@ async function readStandardInput(): Promise<string> {
 async function writeUseGptCommand(capability: UseGptCapability, input: Record<string, unknown>): Promise<void> {
   try {
     await writeCommandResult(await invokeCapability(capability, { protocolVersion: PROTOCOL_VERSION, capability, input }, { originalEnvironment, signal: operationController.signal }), true);
-  } catch (error) { writeMachineFailure(capability, error); }
+  } catch (error) { await writeMachineFailure(capability, error); }
 }
 async function writeCommandResult(result: { ok: boolean; data?: unknown }, json: boolean, field?: string): Promise<void> {
   if (json || !result.ok) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -1246,7 +1265,7 @@ function writeMachineResult(result: { ok: boolean }): void {
   if (!result.ok) process.exitCode = 1;
 }
 
-function writeMachineFailure(capability: string, error: unknown): void {
+async function writeMachineFailure(capability: string, error: unknown): Promise<void> {
   if (capability.startsWith("usegpt.")) {
     const message = error instanceof ProviderError ? error.message : "UseGPT command failed.";
     process.stdout.write(`${JSON.stringify(useGptFailure(capability as UseGptCapability, "invalid-request", message))}\n`);
@@ -1259,10 +1278,13 @@ function writeMachineFailure(capability: string, error: unknown): void {
     return;
   }
   if (capability === "weknora.connection.verify") {
+    const { weknoraVerifyFailure } = await import("../protocol/weknora-schema.js");
     writeMachineResult(weknoraVerifyFailure(error instanceof ProviderError && error.kind === "config" ? "config" : "invalid-request"));
     return;
   }
   if (capability === "weknora.knowledge-bases.list" || capability === "weknora.knowledge-bases.get" || capability === "weknora.search") {
+    const { weknoraVerifyFailure } = await import("../protocol/weknora-schema.js");
+    const { WeknoraRetrievalEnvelopeSchemas } = await import("../protocol/weknora-retrieval-schema.js");
     writeMachineResult(WeknoraRetrievalEnvelopeSchemas[capability].parse({
       ...weknoraVerifyFailure(error instanceof ProviderError && error.kind === "config" ? "config" : "invalid-request"), capability,
     }));
