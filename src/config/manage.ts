@@ -409,7 +409,7 @@ export async function saveUseGptKey(paths: ArkSpacePaths, secret: string, replac
     const config = await configFor(paths);
     const reference = `env:${USEGPT_API_KEY_VARIABLE}`;
     if (Object.hasOwn(environment, USEGPT_API_KEY_VARIABLE)) fail("The selected reference is environment-managed; change it externally.");
-    if (references(config, reference) > (config.connections?.usegpt ? 1 : 0)) fail("The selected reference is shared; unlink other uses before replacing its credential.");
+    if (references(config, reference) > (config.connections?.usegpt?.apiKeyRef === reference ? 1 : 0)) fail("The selected reference is shared; unlink other uses before replacing its credential.");
     const store = await loadCredentialStore(paths.credentials);
     if (Object.hasOwn(store.values, USEGPT_API_KEY_VARIABLE) && !replaceSavedKey) fail("An existing credential requires explicit replacement consent; refresh setup.");
     store.values[USEGPT_API_KEY_VARIABLE] = value;
@@ -425,7 +425,7 @@ export async function removeConnectionKey(paths: ArkSpacePaths, connection: "wek
     const external = connection === "weknora" ? [variable, "WEKNORA_BASE_URL", "WEKNORA_API_KEY"]
       : connection === "nitter" ? [variable, "NITTER_BASE_URL", "NITTER_API_TOKEN"] : [variable];
     if (external.some(name => Object.hasOwn(environment, name))) fail("The selected reference is environment-managed; change it externally.");
-    if (references(config, reference) > (config.connections?.[connection] ? 1 : 0)) fail("The selected reference is shared; unlink other uses before removing its credential.");
+    if (references(config, reference) > (config.connections?.[connection]?.apiKeyRef === reference ? 1 : 0)) fail("The selected reference is shared; unlink other uses before removing its credential.");
     const store = await loadCredentialStore(paths.credentials);
     if (!Object.hasOwn(store.values, variable)) fail("The selected key has no local credential to remove.");
     delete store.values[variable];
