@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve, parse } from "node:path";
 
 import { withFileLock, writeJsonAtomic } from "../io/json-store.js";
+import { assertPrivateWindowsPaths } from "../io/windows-acl.js";
 import type { WebFetchData } from "../protocol/types.js";
 
 export interface CacheBounds { ttlSeconds: number; maxCount: number; maxBytes: number }
@@ -20,22 +21,26 @@ async function cachePath(statePath: string): Promise<string> {
     parts.unshift(cursor);
     cursor = dirname(cursor);
   }
+  if (!parts.length) throw new Error("Unsafe response cache directory.");
   for (const part of parts) {
-    try {
-      const info = await lstat(part);
-      if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Unsafe response cache directory.");
-      if (part === directory && (info.mode & 0o077) !== 0) throw new Error("Response cache directory must be private.");
-    } catch (error) {
-      if (isMissing(error) && part === directory) await mkdir(part, { mode: 0o700 });
-      else throw error;
-    }
+    const info = await lstat(part).catch(async error => {
+      if (!isMissing(error) || part !== directory) throw error;
+      await mkdir(part, { mode: 0o700 });
+      return lstat(part);
+    });
+    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Unsafe response cache directory.");
+    if (part === directory && process.platform !== "win32" && (info.mode & 0o077) !== 0) throw new Error("Response cache directory must be private.");
   }
   const path = join(directory, FILE);
-  try {
-    const info = await lstat(path);
-    if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077) !== 0) throw new Error("Unsafe response cache file.");
-  } catch (error) {
+  const info = await lstat(path).catch(error => {
     if (!isMissing(error)) throw error;
+    return undefined;
+  });
+  if (info && (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1)) throw new Error("Unsafe response cache file.");
+  if (process.platform === "win32") {
+    await assertPrivateWindowsPaths(directory, ...(info ? [path] : []));
+  } else if (info && (info.mode & 0o077) !== 0) {
+    throw new Error("Unsafe response cache file.");
   }
   return path;
 }
@@ -66,6 +71,7 @@ export async function cacheFetchResults(data: WebFetchData, statePath: string, b
   if (!data.results.length) return data;
   const path = await cachePath(statePath);
   return withFileLock(path, async () => {
+    await cachePath(statePath);
     const entries = await readEntries(path);
     const now = Date.now();
     for (const [id, entry] of Object.entries(entries)) if (entry.expiresAt <= now) delete entries[id];
@@ -81,7 +87,7 @@ export async function cacheFetchResults(data: WebFetchData, statePath: string, b
       if (Object.keys(entries).length <= bounds.maxCount && size(entries) <= bounds.maxBytes) break;
       delete entries[id];
     }
-    await writeJsonAtomic(path, entries);
+    await writeJsonAtomic(path, entries, process.platform === "win32" ? assertPrivateWindowsPaths : undefined);
     return { ...data, results: results.map((result) => {
       if (!result.responseId || entries[result.responseId]) return result;
       const { responseId: _discard, ...withoutId } = result;

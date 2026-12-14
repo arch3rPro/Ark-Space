@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { managedTemp } from "./fixtures/managed-temp.js";
+import { basename, dirname, join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { defaultConfig } from "../src/config/schema.js";
 
@@ -10,7 +10,7 @@ const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
 const hubIt = it.skipIf(major < 22 || major === 22 && minor < 13);
 
 hubIt("exports binary fixed revisions and independently verifies bytes from outside the repository", async () => {
-  const root = await mkdtemp(join(tmpdir(), "usegpt-export-test-"));
+  const root = await managedTemp("usegpt-export-test-");
   try {
     const { UseGptHubStore } = await import("../src/usegpt/hub-store.js");
     const dataDir = join(root, "data");
@@ -26,7 +26,7 @@ hubIt("exports binary fixed revisions and independently verifies bytes from outs
     await writeFile(join(root, "config.json"), JSON.stringify(config));
     const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((done, reject) => {
       const child = spawn(process.execPath, [resolve("scripts/usegpt-verify-file.mjs"), "--artifact-id", String(artifact.id), "--revision", "1", "--output-dir", root], {
-        cwd: tmpdir(), env: { ...process.env, ARKSPACE_HOME: root }, stdio: ["ignore", "pipe", "pipe"],
+        cwd: root, env: { ...process.env, ARKSPACE_HOME: root }, stdio: ["ignore", "pipe", "pipe"],
       });
       let stdout = "", stderr = "";
       child.stdout.on("data", chunk => { stdout += chunk; });
@@ -37,7 +37,10 @@ hubIt("exports binary fixed revisions and independently verifies bytes from outs
     const exported = JSON.parse(result.stdout);
     expect(exported).toMatchObject({ ok: true, revision: 1, sizeBytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"), verified: true });
     expect(await readFile(exported.outputPath)).toEqual(bytes);
-    expect(exported.outputPath).toMatch(/usegpt-export-[^/]+\/content\.bin$/);
+    const directory = dirname(exported.outputPath);
+    expect(dirname(directory)).toBe(root);
+    expect(basename(directory)).toMatch(/^usegpt-export-[a-zA-Z0-9]{6}$/);
+    expect(basename(exported.outputPath)).toBe("content.bin");
     if (process.platform !== "win32") expect((await stat(exported.outputPath)).mode & 0o777).toBe(0o600);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -13,6 +13,8 @@ const DEFAULT_DATA_DIR = join(homedir(), ".arkspace", "usegpt");
 interface LockRecord { pid: number; token: string; }
 export interface DaemonStatus { running: boolean; dataDir: string; pid?: number; }
 export interface UseGptDaemon { close(): Promise<void>; closed: Promise<void>; endpoint: string; }
+export class DaemonEndpointError extends Error {}
+class DaemonNotRunningError extends Error {}
 
 export function defaultDaemonDataDir(): string { return DEFAULT_DATA_DIR; }
 export function normalizeDaemonDataDir(value: string): string {
@@ -20,10 +22,10 @@ export function normalizeDaemonDataDir(value: string): string {
   return resolve(value);
 }
 function filesFor(dataDir: string) {
-  if (process.platform === "win32") throw new Error("This Artifact Hub daemon slice requires Unix sockets.");
+  if (process.platform === "win32") throw new DaemonEndpointError("Artifact Hub daemon requires Unix sockets.");
   const root = normalizeDaemonDataDir(dataDir), runtime = join(root, ".daemon");
   const socket = join(runtime, "hub.sock");
-  if (Buffer.byteLength(socket) > 100) throw new Error("Daemon socket path is too long; use a shorter --data-dir.");
+  if (Buffer.byteLength(socket) > 100) throw new DaemonEndpointError("Daemon socket path exceeds 100 UTF-8 bytes. Use a shorter --data-dir.");
   return { root, runtime, socket, lock: join(runtime, "owner.json"), guard: join(runtime, "startup.lock"), config: join(runtime, "config.json") };
 }
 function missing(error: unknown): boolean { return (error as NodeJS.ErrnoException)?.code === "ENOENT"; }
@@ -126,7 +128,13 @@ export async function createUseGptDaemon(dataDir = DEFAULT_DATA_DIR): Promise<Us
       for (const controller of controllers) controller.abort();
       for (const socket of sockets) socket.destroy();
       await Promise.allSettled([...operations]); await stopped;
-      if (readLock(files.lock)?.token === owner.token) { remove(files.socket); remove(files.config); remove(files.lock); }
+      if (readLock(files.lock)?.token === owner.token) {
+        try { remove(files.socket); }
+        finally {
+          try { remove(files.config); }
+          finally { remove(files.lock); }
+        }
+      }
       resolveClosed();
     })();
   }
@@ -141,14 +149,20 @@ export async function createUseGptDaemon(dataDir = DEFAULT_DATA_DIR): Promise<Us
     chmodSync(files.socket, 0o600);
     process.once("SIGINT", onSignal); process.once("SIGTERM", onSignal);
     return { close, closed, endpoint: files.socket };
-  } catch (error) { await close(); throw error; }
+  } catch (error) {
+    try { await close(); }
+    catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Daemon startup failed and cleanup also failed.", { cause: error });
+    }
+    throw error;
+  }
 }
 
 export async function daemonRequest(dataDir: string, request: unknown, timeoutMs = 65_000): Promise<unknown> {
   const files = filesFor(dataDir);
   privateDirectory(files.runtime, false);
   const lock = readLock(files.lock);
-  if (!lock || !alive(lock.pid)) throw new Error("UseGPT daemon is not running.");
+  if (!lock || !alive(lock.pid)) throw new DaemonNotRunningError("UseGPT daemon is not running.");
   const payload = `${JSON.stringify(request)}\n`;
   if (Buffer.byteLength(payload) > MAX_REQUEST_BYTES) throw new Error("Daemon request exceeds limit.");
   return new Promise((done, reject) => {
@@ -179,7 +193,10 @@ export async function daemonStatus(dataDir = DEFAULT_DATA_DIR): Promise<DaemonSt
     const result = await daemonRequest(files.root, { type: "status" }, 1_000) as { running?: boolean; token?: string; pid?: number };
     return { running: result.running === true && result.token === lock.token && result.pid === lock.pid, pid: lock.pid, dataDir: files.root };
   } catch (error) {
-    if (missing(error) || ["ECONNREFUSED", "ECONNRESET"].includes((error as NodeJS.ErrnoException).code ?? "")) return { running: false, dataDir: files.root };
+    // Shutdown may remove the owner record between the probe and the request.
+    if (error instanceof DaemonNotRunningError || missing(error) || ["ECONNREFUSED", "ECONNRESET"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+      return { running: false, dataDir: files.root };
+    }
     throw error;
   }
 }

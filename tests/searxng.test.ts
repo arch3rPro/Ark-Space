@@ -251,8 +251,11 @@ it("configures and invokes built CLI without keys or changing default fallback",
   const config = JSON.parse(await readFile(join(h, "config.json"), "utf8"));
   expect(config.providerOrder).toEqual(defaultConfig().providerOrder); expect(config.providers.searxng.keyRefs).toEqual([]);
   expect(config.providers.searxng.instances[0].allowRanges).toEqual(["127.0.0.1/32", "::1/128"]);
-  const run = await cli(["web", "search", "skills", "--provider", "searxng", "--json"], env);
+  const [run, doctor] = await Promise.all([
+    cli(["web", "search", "skills", "--provider", "searxng", "--json"], env),
+    cli(["doctor", "--json"], env),
+  ]);
   expect(run.code).toBe(0); expect(JSON.parse(run.stdout)).toMatchObject({ ok: true, provider: "searxng" });
-  expect((await cli(["doctor", "--json"], env)).stdout).toContain('"name": "provider:searxng"');
+  expect(doctor.stdout).toContain('"name": "provider:searxng"');
   await expect(access(join(h, "state.json"))).rejects.toMatchObject({ code: "ENOENT" });
 });

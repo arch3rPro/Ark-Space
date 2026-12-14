@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
 import { spawn } from "node:child_process";
-import { access, chmod, mkdir, mkdtemp, open, readFile, rename, rm } from "node:fs/promises";
+import { access, chmod, lstat, mkdir, mkdtemp, open, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import process from "node:process";
@@ -38,13 +38,12 @@ import { executeWebFetch } from "../capabilities/web-fetch.js";
 import { executeWebMap } from "../capabilities/web-map.js";
 import { executeWebRelated } from "../capabilities/web-related.js";
 import { executeWebSearch } from "../capabilities/web-search.js";
-import { serveUseGptDaemon, daemonRequest, daemonStatus, defaultDaemonDataDir, normalizeDaemonDataDir, stopUseGptDaemon } from "../usegpt/daemon.js";
-import { runWorker } from "../usegpt/worker.js";
+import { DaemonEndpointError, serveUseGptDaemon, daemonRequest, daemonStatus, defaultDaemonDataDir, normalizeDaemonDataDir, stopUseGptDaemon } from "../usegpt/daemon.js";
 import { runSetup } from "./setup.js";
 import { CliUpdateError, runCliUpdate } from "./update.js";
 import { VERSION } from "../version.js";
 import { buildDiagnosticPlan, renderDiagnostic } from "./diagnostics.js";
-import { inspectReadiness, SETUP_SERVICES, type SetupService } from "../diagnostics/readiness.js";
+import type { SetupService } from "../diagnostics/readiness.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
 import { fileURLToPath } from "node:url";
 import { findTunnelClient, installTunnelClient, tunnelDownloadSize, tunnelInstallPlan, TunnelClientError } from "../usegpt/tunnel-client.js";
@@ -53,7 +52,7 @@ import { resolveArkSpacePaths } from "../config/paths.js";
 import { defaultConfig, getProviderConfig, getSearxngConfig, isToolEnabled, type ArkSpaceConfig } from "../config/schema.js";
 import { addEnvironmentKey, addSearxngInstance, configureSearxng, loadConfig } from "../config/store.js";
 import { ProviderError, correctionFor } from "../errors/provider-error.js";
-import { serveArkSpaceStdio } from "../mcp/stdio.js";
+import { assertPrivateWindowsPaths } from "../io/windows-acl.js";
 import {
   resolveCodeContextInput,
   resolveResearchInput,
@@ -224,6 +223,7 @@ program
   .option("--json", "Write JSON")
   .option("--service <service>", "Check exa, tavily, firecrawl, searxng, weknora, nitter or usegpt")
   .action(async (options: { json?: boolean; service?: string }) => {
+    const { inspectReadiness, SETUP_SERVICES } = await import("../diagnostics/readiness.js");
     const valid = options.service === undefined || (SETUP_SERVICES as readonly string[]).includes(options.service);
     const result = valid ? await inspectReadiness(resolveArkSpacePaths(originalEnvironment), originalEnvironment, options.service as SetupService | undefined)
       : { ok: false, checks: [{ name: "service", ok: false, detail: `Unsupported service; choose ${SETUP_SERVICES.join(", ")}.`, evidence: "local" }] };
@@ -293,6 +293,7 @@ program.command("mcp").description("Model Context Protocol transport").command("
     return;
   }
   if (options.transport !== "stdio" || options.host || options.port) throw Error("Use --transport http with --host and --port.");
+  const { serveArkSpaceStdio } = await import("../mcp/stdio.js");
   serveArkSpaceStdio({ originalEnvironment }, options.chatgpt === true);
 });
 
@@ -311,6 +312,7 @@ for (const mode of ["once", "run"] as const) workerCommand.command(mode)
   .requiredOption("--config <file>", "Protected local worker JSON configuration")
   .action(async (options: { config: string }) => {
     try {
+      const { runWorker } = await import("../usegpt/worker.js");
       await runWorker(options.config, mode, operationController.signal, result => {
         process.stdout.write(`${JSON.stringify(result)}\n`);
         if (!result.ok) {
@@ -319,8 +321,10 @@ for (const mode of ["once", "run"] as const) workerCommand.command(mode)
         }
       });
     } catch {
-      process.stdout.write(`${JSON.stringify({ ok: false, command: "usegpt.worker", error: { code: "worker_error", message: "Worker configuration or hub request failed; inspect local configuration and durable records.", retryable: false } })}\n`);
-      process.stderr.write("arks usegpt worker: configuration or hub request failed.\n");
+      const message = process.platform === "win32" ? "Worker requires POSIX process groups and permissions."
+        : "Worker configuration or hub request failed; inspect local configuration and durable records.";
+      process.stdout.write(`${JSON.stringify({ ok: false, command: "usegpt.worker", error: { code: "worker_error", message, retryable: false } })}\n`);
+      process.stderr.write(`arks usegpt worker: ${message}\n`);
       process.exitCode = 1;
     }
   });
@@ -456,10 +460,14 @@ const registerHandoffPull = async (options: { to: string; handoffId?: string; ou
     await invokeCapability(capability, { protocolVersion: PROTOCOL_VERSION, capability, input }, { originalEnvironment, signal: operationController.signal }) as { ok: boolean; data?: Record<string, unknown>; error?: unknown };
   const save = async (name: string, value: unknown) => {
     const path = join(directory!, name);
-    const handle = await open(`${path}.partial`, "wx", 0o600);
-    try { await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`); await handle.sync(); }
-    finally { await handle.close(); }
-    await rename(`${path}.partial`, path);
+    const partial = `${path}.partial`;
+    const handle = await open(partial, "wx", 0o600);
+    try {
+      if (process.platform === "win32") await assertPrivateWindowsPaths(directory!, partial);
+      await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`);
+      await handle.sync();
+    } finally { await handle.close(); }
+    await rename(partial, path);
     return path;
   };
   try {
@@ -478,8 +486,15 @@ const registerHandoffPull = async (options: { to: string; handoffId?: string; ou
       if (!isRecord(handoffs[0]) || typeof handoffs[0].id !== "string") throw new Error();
       handoffId = handoffs[0].id;
     }
-    directory = await mkdtemp(join(resolve(options.outputDir ?? tmpdir()), "arks-usegpt-handoff-"));
-    await chmod(directory, 0o700);
+    const parent = resolve(options.outputDir ?? tmpdir());
+    if (options.outputDir !== undefined) {
+      for (let path = parent; path !== dirname(path); path = dirname(path)) {
+        const info = await lstat(path);
+        if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Unsafe handoff directory.");
+      }
+    }
+    directory = await mkdtemp(join(parent, "arks-usegpt-handoff-"));
+    if (process.platform !== "win32") await chmod(directory, 0o700);
     await save("attempt.json", { handoffId, to: recipient });
     claimAttempted = true;
     const claimed = await call("usegpt.handoff.claim", { handoffId, to: recipient });
@@ -955,7 +970,8 @@ try {
       writeMachineResult(xFailure(xInvokeCapability, "invalid-request", { reason: "request-schema" }));
     }
   } else if (process.argv[2] === "usegpt" && process.argv[3] === "daemon") {
-    process.stdout.write(`${JSON.stringify({ ok: false, command: `usegpt.daemon.${process.argv[4] ?? "unknown"}`, error: { message: "Artifact Hub daemon command failed; inspect the data directory and runtime." } })}\n`);
+    const message = error instanceof DaemonEndpointError ? error.message : "Artifact Hub daemon command failed; inspect the data directory and runtime.";
+    process.stdout.write(`${JSON.stringify({ ok: false, command: `usegpt.daemon.${process.argv[4] ?? "unknown"}`, error: { message } })}\n`);
     process.exitCode = 1;
   } else if (isUpdateInvocation) {
     if (!(error instanceof CommanderError && error.exitCode === 0)) {

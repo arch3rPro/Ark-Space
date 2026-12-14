@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { unlinkSync } from "node:fs";
+import { lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { daemonTemp } from "./fixtures/managed-temp.js";
 import { join, resolve } from "node:path";
 import { createConnection } from "node:net";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createUseGptDaemon, daemonRequest, daemonStatus, stopUseGptDaemon } from "../src/usegpt/daemon.js";
 
 const supported = (() => {
@@ -13,10 +15,41 @@ const supported = (() => {
 })();
 const daemonIt = it.skipIf(!supported || process.platform === "win32");
 const homes: string[] = [];
-afterEach(async () => { await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true }))); });
+const cliDaemons: string[] = [];
+afterEach(async () => {
+  await Promise.all(cliDaemons.splice(0).map(dataDir => stopUseGptDaemon(dataDir)));
+  await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true })));
+});
+
+daemonIt("accepts a 100-byte Unix socket path and rejects 101 UTF-8 bytes before creation", async () => {
+  const home = await daemonTemp(); homes.push(home);
+  const prefix = join(home, "测试");
+  const dataDir = prefix + "a".repeat(100 - Buffer.byteLength(join(prefix, ".daemon", "hub.sock")));
+  const daemon = await createUseGptDaemon(dataDir);
+  try {
+    expect(Buffer.byteLength(daemon.endpoint)).toBe(100);
+    expect((await daemonStatus(dataDir)).running).toBe(true);
+  } finally { await daemon.close(); }
+  await expect(createUseGptDaemon(`${dataDir}b`)).rejects.toThrow(/exceeds 100 UTF-8 bytes/);
+  const rejected = await cli(["usegpt", "daemon", "start", "--data-dir", `${dataDir}b`], home);
+  expect(rejected.code).toBe(1);
+  expect(JSON.parse(rejected.stdout)).toMatchObject({ ok: false, error: { message: expect.stringContaining("100 UTF-8 bytes") } });
+  await expect(lstat(`${dataDir}b`)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+daemonIt("retains the first startup error when cleanup of an occupied socket path fails", async () => {
+  const home = await daemonTemp(); homes.push(home);
+  const socket = join(home, ".daemon", "hub.sock");
+  await mkdir(socket, { recursive: true, mode: 0o700 });
+  await expect(createUseGptDaemon(home)).rejects.toMatchObject({
+    cause: { syscall: "unlink", path: socket },
+    errors: [{ path: socket }, { path: socket }],
+  });
+  await expect(lstat(join(home, ".daemon", "owner.json"))).rejects.toMatchObject({ code: "ENOENT" });
+});
 
 daemonIt("serves executeUseGpt over a durable local IPC endpoint and releases its lock", async () => {
-  const home = await mkdtemp(join(tmpdir(), "arks-usegpt-daemon-")); homes.push(home);
+  const home = await daemonTemp(); homes.push(home);
   const daemon = await createUseGptDaemon(home);
   try {
     expect((await daemonStatus(home)).running).toBe(true);
@@ -29,10 +62,27 @@ daemonIt("serves executeUseGpt over a durable local IPC endpoint and releases it
 });
 
 daemonIt("rejects a second daemon for the same data directory", async () => {
-  const home = await mkdtemp(join(tmpdir(), "arks-usegpt-daemon-lock-")); homes.push(home);
+  const home = await daemonTemp(); homes.push(home);
   const first = await createUseGptDaemon(home);
   try { await expect(createUseGptDaemon(home)).rejects.toThrow(/already running/); }
   finally { await first.close(); }
+});
+
+daemonIt("reports stopped when the owner releases its lock after the liveness probe", async () => {
+  const home = await daemonTemp(); homes.push(home);
+  const runtime = join(home, ".daemon");
+  const lock = join(runtime, "owner.json");
+  await mkdir(runtime, { mode: 0o700 });
+  await writeFile(lock, JSON.stringify({ pid: process.pid, token: randomUUID() }), { mode: 0o600 });
+  const probe = vi.spyOn(process, "kill").mockImplementationOnce(() => {
+    unlinkSync(lock);
+    return true;
+  });
+  try {
+    await expect(daemonStatus(home)).resolves.toEqual({ running: false, dataDir: home });
+    expect(probe).toHaveBeenCalledWith(process.pid, 0);
+  } finally { probe.mockRestore(); }
+  await expect(daemonRequest(home, { type: "status" })).rejects.toThrow("UseGPT daemon is not running.");
 });
 
 function cli(args: string[], cwd: string) {
@@ -47,8 +97,9 @@ function cli(args: string[], cwd: string) {
 }
 
 daemonIt("starts outside the repo, persists task and artifact across restart, and stops idempotently", async () => {
-  const home = await mkdtemp(join(tmpdir(), "arks-daemon-cli-")); homes.push(home);
+  const home = await daemonTemp(); homes.push(home);
   const dataDir = join(home, "hub data");
+  cliDaemons.push(dataDir);
   const run = (operation: string, ...args: string[]) => cli(["usegpt", "daemon", operation, "--data-dir", dataDir, ...args], home);
   const invoke = async (capability: string, input: Record<string, unknown>) => {
     const path = join(home, "request.json"); await writeFile(path, JSON.stringify({ protocolVersion: 1, capability, input }));
@@ -56,30 +107,28 @@ daemonIt("starts outside the repo, persists task and artifact across restart, an
     expect(result.code, result.stdout + result.stderr).toBe(0);
     return JSON.parse(result.stdout).data;
   };
-  try {
-    const starts = await Promise.all([run("start"), run("start")]);
-    for (const started of starts) expect(started.code, started.stderr + started.stdout).toBe(0);
-    const first = JSON.parse(starts[0]!.stdout); expect(first).toMatchObject({ ok: true, running: true, dataDir });
-    expect(JSON.parse(starts[1]!.stdout).pid).toBe(first.pid);
-    expect(JSON.parse((await run("start")).stdout).pid).toBe(first.pid);
-    const project = await invoke("usegpt.project.create", { name: "Persistent" });
-    const task = await invoke("usegpt.task.create", { projectId: project.id, title: "Task", request: "Work" });
-    const artifact = await invoke("usegpt.artifact.publish_inline", { projectId: project.id, taskId: task.id, name: "report.md", content: "durable 你好" });
-    expect(JSON.parse((await run("status")).stdout)).toMatchObject({ running: true, pid: first.pid });
-    process.kill(first.pid, "SIGTERM");
-    const deadline = Date.now() + 5_000;
-    while ((await daemonStatus(dataDir)).running && Date.now() < deadline) await new Promise(done => setTimeout(done, 25));
-    expect((await daemonStatus(dataDir)).running).toBe(false);
-    expect((await run("start")).code).toBe(0);
-    expect(await invoke("usegpt.task.get", { taskId: task.id })).toMatchObject({ title: "Task" });
-    expect(await invoke("usegpt.artifact.read", { artifactId: artifact.id, revision: 1 })).toMatchObject({ content: "durable 你好" });
-    expect(JSON.parse((await run("stop")).stdout)).toMatchObject({ ok: true, running: false });
-    expect(JSON.parse((await run("stop")).stdout)).toMatchObject({ ok: true, running: false });
-  } finally { await stopUseGptDaemon(dataDir); }
+  const starts = await Promise.all([run("start"), run("start")]);
+  for (const started of starts) expect(started.code, started.stderr + started.stdout).toBe(0);
+  const first = JSON.parse(starts[0]!.stdout); expect(first).toMatchObject({ ok: true, running: true, dataDir });
+  expect(JSON.parse(starts[1]!.stdout).pid).toBe(first.pid);
+  expect(JSON.parse((await run("start")).stdout).pid).toBe(first.pid);
+  const project = await invoke("usegpt.project.create", { name: "Persistent" });
+  const task = await invoke("usegpt.task.create", { projectId: project.id, title: "Task", request: "Work" });
+  const artifact = await invoke("usegpt.artifact.publish_inline", { projectId: project.id, taskId: task.id, name: "report.md", content: "durable 你好" });
+  expect(JSON.parse((await run("status")).stdout)).toMatchObject({ running: true, pid: first.pid });
+  process.kill(first.pid, "SIGTERM");
+  const deadline = Date.now() + 5_000;
+  while ((await daemonStatus(dataDir)).running && Date.now() < deadline) await new Promise(done => setTimeout(done, 25));
+  expect((await daemonStatus(dataDir)).running).toBe(false);
+  expect((await run("start")).code).toBe(0);
+  expect(await invoke("usegpt.task.get", { taskId: task.id })).toMatchObject({ title: "Task" });
+  expect(await invoke("usegpt.artifact.read", { artifactId: artifact.id, revision: 1 })).toMatchObject({ content: "durable 你好" });
+  expect(JSON.parse((await run("stop")).stdout)).toMatchObject({ ok: true, running: false });
+  expect(JSON.parse((await run("stop")).stdout)).toMatchObject({ ok: true, running: false });
 }, 20_000);
 
 daemonIt("closes idle clients on shutdown and rejects malformed or oversized IPC frames", async () => {
-  const home = await mkdtemp(join(tmpdir(), "arks-daemon-frame-")); homes.push(home);
+  const home = await daemonTemp(); homes.push(home);
   const daemon = await createUseGptDaemon(home);
   try {
     const invalid = await daemonRequest(home, { protocolVersion: 1, capability: "usegpt.project.create", input: { name: "" } });
@@ -94,7 +143,7 @@ daemonIt("closes idle clients on shutdown and rejects malformed or oversized IPC
 });
 
 daemonIt("refuses symlink data directories and leaves their targets untouched", async () => {
-  const home = await mkdtemp(join(tmpdir(), "arks-daemon-path-")); homes.push(home);
+  const home = await daemonTemp(); homes.push(home);
   const linked = `${home}-link`;
   await symlink(home, linked);
   try { await expect(createUseGptDaemon(linked)).rejects.toThrow(/Unsafe/); }
@@ -103,7 +152,7 @@ daemonIt("refuses symlink data directories and leaves their targets untouched", 
 });
 
 daemonIt("reports command failures as JSON on stdout", async () => {
-  const home = await mkdtemp(join(tmpdir(), "arks-daemon-error-")); homes.push(home);
+  const home = await daemonTemp(); homes.push(home);
   const path = join(home, "request.json"); await writeFile(path, "{}");
   const result = await cli(["usegpt", "daemon", "invoke", "--data-dir", home, "--input", path], home);
   expect(result.code).toBe(1);

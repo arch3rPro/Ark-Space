@@ -1,13 +1,16 @@
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { expect, it } from "vitest";
+import { daemonTemp } from "./fixtures/managed-temp.js";
+import { expect, it, vi } from "vitest";
 import { createUseGptDaemon, daemonRequest } from "../src/usegpt/daemon.js";
 import { loadWorkerConfig, workerOnce } from "../src/usegpt/worker.js";
 
 const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
-it.skipIf(process.platform === "win32" || major < 22 || major === 22 && minor < 13)("does not treat exit zero as delivery or replay an uncertain execution", async () => {
-  const root = await mkdtemp(join(tmpdir(), "uw-unknown-"));
+it.skipIf(process.platform === "win32" || major < 22 || major === 22 && minor < 13)("does not treat exit zero as delivery or replay an uncertain execution", async ({ onTestFinished }) => {
+  const root = await daemonTemp();
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  vi.stubEnv("ARKSPACE_HOME", root);
+  onTestFinished(() => { vi.unstubAllEnvs(); });
   const dataDir = join(root, "data");
   const daemon = await createUseGptDaemon(dataDir);
   try {
@@ -31,5 +34,5 @@ it.skipIf(process.platform === "win32" || major < 22 || major === 22 && minor < 
     } finally { if (previous === undefined) delete process.env.TEST_PRIVATE_KEY; else process.env.TEST_PRIVATE_KEY = previous; }
     expect(await readFile(count, "utf8")).toBe("start\n");
     expect(await call("handoff.get", { handoffId: handoff.id })).toMatchObject({ status: "claimed" });
-  } finally { await daemon.close(); await rm(root, { recursive: true, force: true }); }
+  } finally { await daemon.close(); }
 }, 10000);

@@ -328,7 +328,10 @@ async function createScenario(state: Record<string, unknown> = {}, isolated = tr
   await mkdir(root, { recursive: true });
   await mkdir(bin, { recursive: true });
   if (isolated) {
-    await cp(resolve("dist"), join(root, "dist"), { recursive: true });
+    await cp(resolve("dist"), join(root, "dist"), {
+      recursive: true,
+      filter: path => !path.endsWith(".map") && !path.endsWith(".d.ts"),
+    });
     await cp(resolve("package.json"), join(root, "package.json"));
     await symlink(resolve("node_modules"), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
   }

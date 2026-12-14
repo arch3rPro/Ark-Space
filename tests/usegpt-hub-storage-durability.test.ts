@@ -1,12 +1,12 @@
-import { mkdtemp, mkdir, rm, writeFile, readdir, readFile, symlink, stat } from "node:fs/promises";
+import { mkdir, rm, writeFile, readdir, readFile, symlink, stat } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { tmpdir } from "node:os";
+import { managedTemp } from "./fixtures/managed-temp.js";
+import { pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
 import type { UseGptHubStore as UseGptHubStoreType } from "../src/usegpt/hub-store.js";
-
 const hubSupported = (() => { const [major = 0, minor = 0, patch = 0] = process.versions.node.split(".").map(Number); return major > 22 || major === 22 && (minor > 13 || minor === 13 && patch >= 0); })();
 const hubIt = it.skipIf(!hubSupported);
 const { DatabaseSync, UseGptHubStore } = hubSupported
@@ -20,7 +20,7 @@ afterEach(async () => {
   await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true })));
 });
 async function fixture() {
-  const home = await mkdtemp(join(tmpdir(), "arks-hub-durable-")); homes.push(home);
+  const home = await managedTemp("arks-hub-durable-"); homes.push(home);
   const dataDir = join(home, "data");
   const store = await UseGptHubStore.open(dataDir); stores.push(store);
   const project = store.createProject("Project");
@@ -70,7 +70,7 @@ hubIt("cleans abandoned staging under the database lock and reports missing cont
 hubIt("serializes publishing from independent Node processes", async () => {
   const { dataDir, project, task, call } = await fixture();
   const a = await call("artifact.publish_inline", { projectId: project.id, taskId: task.id, name: "report", content: "one" });
-  const source = `import { UseGptHubStore } from ${JSON.stringify(resolve("src/usegpt/hub-store.ts"))};
+  const source = `import { UseGptHubStore } from ${JSON.stringify(pathToFileURL(resolve("src/usegpt/hub-store.ts")).href)};
 const store = await UseGptHubStore.open(process.argv[1]);
 try { console.log(JSON.stringify(await store.execute('artifact.publish_inline', JSON.parse(process.argv[2])))); }
 finally { await store.close(); }`;
@@ -106,7 +106,7 @@ hubIt("refuses a future schema version", async () => {
 });
 
 hubIt("migrates the prototype schema without losing projects, tasks, or blob bytes", async () => {
-  const home = await mkdtemp(join(tmpdir(), "arks-hub-migration-")); homes.push(home);
+  const home = await managedTemp("arks-hub-migration-"); homes.push(home);
   const dataDir = join(home, "data"); await mkdir(dataDir);
   const projectId = `project_${randomUUID()}`, taskId = `task_${randomUUID()}`, artifactId = `artifact_${randomUUID()}`;
   const digest = createHash("sha256").update("legacy").digest("hex"), stamp = new Date().toISOString();

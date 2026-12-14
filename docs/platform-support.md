@@ -22,6 +22,12 @@ The `arks` distribution and state model must pass on:
 | Linux x64 and arm64 | CI on `ubuntu-latest` and `ubuntu-24.04-arm`; release evidence still needs install, XDG paths, permissions, signals, network, and uninstall |
 | Windows x64 | CI on `windows-latest`; release evidence still needs install, PATH, AppData paths, locking, cancellation, network, and uninstall |
 
+### Private files and UseGPT processes
+
+On Windows, the Web response cache and UseGPT handoff packages require Windows PowerShell 5.1 to inspect filesystem access controls. The current user must own the directory and files. Access grants may name the current user, Local System or local Administrators. An inherit-only Creator Owner rule is permitted. Verification failure stops the operation before writing private content.
+
+Local Hub storage and manual handoff commands run independently of the [POSIX Worker](usegpt-worker.md). The current daemon requires a Unix socket with a path of at most 100 UTF-8 bytes, including `/.daemon/hub.sock`. The Worker also requires POSIX process groups and owner-controlled permissions.
+
 ## Node runtime
 
 ArkSpace requires a preinstalled Node.js runtime at version 22.19.0 or newer. This matches the package engine requirement and the current `pi-tui` dependency. CI exercises Node.js 22 and 24 on Linux, with Node.js 22 as the cross-operating-system baseline. npm and `npx` must expose identical machine-protocol behavior; no standalone executable is currently distributed.

@@ -1,4 +1,4 @@
-import { Ajv, type ValidateFunction } from "ajv";
+import type { ValidateFunction } from "ajv";
 import { z } from "zod";
 
 import { ProviderError } from "../errors/provider-error.js";
@@ -204,7 +204,7 @@ export class FirecrawlProvider
   }
 
   async extract(request: ProviderExtractRequest): Promise<WebExtractData> {
-    const validate = compileExtractionSchema(request.input.schema);
+    const validate = await compileExtractionSchema(request.input.schema);
     const started = FirecrawlExtractStartResponseSchema.safeParse(
       await postJson(
         this.fetcher,
@@ -404,7 +404,8 @@ export class FirecrawlProvider
   }
 }
 
-function compileExtractionSchema(schema: Record<string, JsonValue>): ValidateFunction {
+async function compileExtractionSchema(schema: Record<string, JsonValue>): Promise<ValidateFunction> {
+  const { Ajv } = await import("ajv");
   try {
     return new Ajv({ allErrors: true, strict: false }).compile(schema);
   } catch (error) {

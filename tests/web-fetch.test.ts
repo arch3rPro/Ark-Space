@@ -1,5 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
+import { managedTemp } from "./fixtures/managed-temp.js";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -72,7 +72,7 @@ describe("web.fetch capability", () => {
 });
 
 async function temporaryStatePath(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "arkspace-web-fetch-"));
+  const directory = await managedTemp("arkspace-web-fetch-");
   directories.push(directory);
   return join(directory, "state.json");
 }

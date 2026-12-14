@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-
+import { managedTemp } from "./fixtures/managed-temp.js";
 import { defaultConfig } from "../src/config/schema.js";
 
 const directories: string[] = [];
@@ -26,9 +26,12 @@ describe("built arks entry point", () => {
     expect(JSON.parse(await readFile(join(home, "config.json"), "utf8")).setupLanguage).toBeUndefined();
     const config = defaultConfig(); config.setupLanguage = "zh";
     const bytes = JSON.stringify(config); await writeFile(join(home, "config.json"), bytes);
-    const saved = await runCli(["setup"], { ARKSPACE_HOME: home, LANG: "en_US" });
+    const [saved, override] = await Promise.all([
+      runCli(["setup"], { ARKSPACE_HOME: home, LANG: "en_US" }),
+      runCli(["setup", "--lang", "en"], { ARKSPACE_HOME: home, LANG: "zh_CN" }),
+    ]);
+    expect([saved.code, override.code]).toEqual([0, 0]);
     expect(saved.stdout).toContain("当前不是交互终端");
-    const override = await runCli(["setup", "--lang", "en"], { ARKSPACE_HOME: home, LANG: "zh_CN" });
     expect(override.stdout).toContain("API keys were not requested");
     expect(await readFile(join(home, "config.json"), "utf8")).toBe(bytes);
   });
@@ -145,7 +148,7 @@ describe("built arks entry point", () => {
   });
 
   it("invokes web.fetch through the built binary", async () => {
-    const home = await mkdtemp(join(tmpdir(), "arkspace-fetch-cli-"));
+    const home = await managedTemp("arkspace-fetch-cli-");
     directories.push(home);
     const server = createServer((_request, response) => {
       response.setHeader("content-type", "application/json");
@@ -183,6 +186,7 @@ describe("built arks entry point", () => {
 
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
+    expect(result.stdout.trim().split("\n")).toHaveLength(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
       protocolVersion: 1,
       ok: true,

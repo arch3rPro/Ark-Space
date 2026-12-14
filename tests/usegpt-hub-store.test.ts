@@ -1,5 +1,5 @@
-import { mkdtemp, mkdir, rm, writeFile, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile, symlink } from "node:fs/promises";
+import { managedTemp } from "./fixtures/managed-temp.js";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import type { UseGptHubStore as UseGptHubStoreType } from "../src/usegpt/hub-store.js";
@@ -15,7 +15,7 @@ afterEach(async () => {
   await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true })));
 });
 async function fixture(options = {}) {
-  const home = await mkdtemp(join(tmpdir(), "arks-hub-store-")); homes.push(home);
+  const home = await managedTemp("arks-hub-store-"); homes.push(home);
   const dataDir = join(home, "data"); await mkdir(dataDir, { recursive: true });
   const store = new UseGptHubStore(dataDir, options); stores.push(store);
   const call = (op: string, input: Record<string, unknown> = {}) => store.execute(op, input);
