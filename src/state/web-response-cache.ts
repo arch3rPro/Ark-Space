@@ -3,7 +3,7 @@ import { lstat, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve, parse } from "node:path";
 
 import { withFileLock, writeJsonAtomic } from "../io/json-store.js";
-import { assertPrivateWindowsPaths } from "../io/windows-acl.js";
+import { WindowsAclInspector } from "../io/windows-acl.js";
 import type { WebFetchData } from "../protocol/types.js";
 
 export interface CacheBounds { ttlSeconds: number; maxCount: number; maxBytes: number }
@@ -12,7 +12,7 @@ type Entries = Record<string, Entry>;
 const ID = /^[a-f0-9]{32}$/;
 const FILE = "web-responses.json";
 
-async function cachePath(statePath: string): Promise<string> {
+async function cachePath(statePath: string, inspector: WindowsAclInspector | undefined): Promise<string> {
   const directory = resolve(dirname(statePath));
   // Never follow a symlink in the cache directory chain, including the home directory.
   const parts: string[] = [];
@@ -37,12 +37,23 @@ async function cachePath(statePath: string): Promise<string> {
     return undefined;
   });
   if (info && (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1)) throw new Error("Unsafe response cache file.");
-  if (process.platform === "win32") {
-    await assertPrivateWindowsPaths(directory, ...(info ? [path] : []));
+  if (inspector) {
+    await inspector.check(directory, ...(info ? [path] : []));
   } else if (info && (info.mode & 0o077) !== 0) {
     throw new Error("Unsafe response cache file.");
   }
   return path;
+}
+
+async function withCacheLock<T>(statePath: string, action: (path: string, inspector?: WindowsAclInspector) => Promise<T>): Promise<T> {
+  const inspector = process.platform === "win32" ? new WindowsAclInspector() : undefined;
+  try {
+    const path = await cachePath(statePath, inspector);
+    return await withFileLock(path, async () => {
+      await cachePath(statePath, inspector);
+      return action(path, inspector);
+    });
+  } finally { await inspector?.close(); }
 }
 
 function isMissing(error: unknown): boolean {
@@ -69,9 +80,7 @@ function size(entries: Entries): number { return Buffer.byteLength(JSON.stringif
 
 export async function cacheFetchResults(data: WebFetchData, statePath: string, bounds: CacheBounds): Promise<WebFetchData> {
   if (!data.results.length) return data;
-  const path = await cachePath(statePath);
-  return withFileLock(path, async () => {
-    await cachePath(statePath);
+  return withCacheLock(statePath, async (path, inspector) => {
     const entries = await readEntries(path);
     const now = Date.now();
     for (const [id, entry] of Object.entries(entries)) if (entry.expiresAt <= now) delete entries[id];
@@ -87,7 +96,7 @@ export async function cacheFetchResults(data: WebFetchData, statePath: string, b
       if (Object.keys(entries).length <= bounds.maxCount && size(entries) <= bounds.maxBytes) break;
       delete entries[id];
     }
-    await writeJsonAtomic(path, entries, process.platform === "win32" ? assertPrivateWindowsPaths : undefined);
+    await writeJsonAtomic(path, entries, inspector ? temporary => inspector.check(dirname(path), temporary) : undefined);
     return { ...data, results: results.map((result) => {
       if (!result.responseId || entries[result.responseId]) return result;
       const { responseId: _discard, ...withoutId } = result;
@@ -98,10 +107,7 @@ export async function cacheFetchResults(data: WebFetchData, statePath: string, b
 
 export async function getCachedContent(responseId: string, statePath: string): Promise<string | undefined> {
   if (!ID.test(responseId)) return undefined;
-  const path = await cachePath(statePath);
-  return withFileLock(path, async () => {
-    // Recheck after acquiring the lock, before opening the file.
-    await cachePath(statePath);
+  return withCacheLock(statePath, async path => {
     const entry = (await readEntries(path))[responseId];
     return entry && entry.expiresAt > Date.now() ? entry.content : undefined;
   });

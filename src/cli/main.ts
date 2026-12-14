@@ -52,7 +52,7 @@ import { resolveArkSpacePaths } from "../config/paths.js";
 import { defaultConfig, getProviderConfig, getSearxngConfig, isToolEnabled, type ArkSpaceConfig } from "../config/schema.js";
 import { addEnvironmentKey, addSearxngInstance, configureSearxng, loadConfig } from "../config/store.js";
 import { ProviderError, correctionFor } from "../errors/provider-error.js";
-import { assertPrivateWindowsPaths } from "../io/windows-acl.js";
+import { WindowsAclError, WindowsAclInspector } from "../io/windows-acl.js";
 import {
   resolveCodeContextInput,
   resolveResearchInput,
@@ -455,6 +455,7 @@ const registerHandoffPull = async (options: { to: string; handoffId?: string; ou
   let handoffId: string | undefined;
   let claimAttempted = false;
   let claimSaved = false;
+  const inspector = process.platform === "win32" ? new WindowsAclInspector() : undefined;
   const output = (result: { ok: boolean } & Record<string, unknown>) => writeMachineResult(result);
   const call = async (capability: UseGptCapability, input: Record<string, unknown>) =>
     await invokeCapability(capability, { protocolVersion: PROTOCOL_VERSION, capability, input }, { originalEnvironment, signal: operationController.signal }) as { ok: boolean; data?: Record<string, unknown>; error?: unknown };
@@ -463,7 +464,7 @@ const registerHandoffPull = async (options: { to: string; handoffId?: string; ou
     const partial = `${path}.partial`;
     const handle = await open(partial, "wx", 0o600);
     try {
-      if (process.platform === "win32") await assertPrivateWindowsPaths(directory!, partial);
+      await inspector?.check(directory!, partial);
       await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`);
       await handle.sync();
     } finally { await handle.close(); }
@@ -487,12 +488,13 @@ const registerHandoffPull = async (options: { to: string; handoffId?: string; ou
       handoffId = handoffs[0].id;
     }
     const parent = resolve(options.outputDir ?? tmpdir());
-    if (options.outputDir !== undefined) {
+    if (options.outputDir !== undefined || inspector) {
       for (let path = parent; path !== dirname(path); path = dirname(path)) {
         const info = await lstat(path);
         if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Unsafe handoff directory.");
       }
     }
+    await inspector?.check(parent);
     directory = await mkdtemp(join(parent, "arks-usegpt-handoff-"));
     if (process.platform !== "win32") await chmod(directory, 0o700);
     await save("attempt.json", { handoffId, to: recipient });
@@ -534,9 +536,10 @@ const registerHandoffPull = async (options: { to: string; handoffId?: string; ou
     }
     const inputPath = await save("input.json", { protocolVersion: PROTOCOL_VERSION, handoff, task: task.data, artifacts });
     output({ ok: true, command: "usegpt.handoff.pull", data: { status: "ready", handoffId, generation: handoff.generation, inputPath, completePath, failPath } });
-  } catch {
-    output({ ok: false, command: "usegpt.handoff.pull", data: { status: claimAttempted ? claimSaved ? "claimed" : "unknown" : "unclaimed", ...(handoffId ? { handoffId } : {}), ...(directory ? { recoveryDir: directory } : {}) }, error: { kind: "pull-failed", message: "Input package could not be prepared. Inspect the handoff and recovery files before continuing; no automatic retry was attempted.", retryable: false } });
-  }
+  } catch (error) {
+    const message = error instanceof WindowsAclError ? error.message : "Input package could not be prepared.";
+    output({ ok: false, command: "usegpt.handoff.pull", data: { status: claimAttempted ? claimSaved ? "claimed" : "unknown" : "unclaimed", ...(handoffId ? { handoffId } : {}), ...(directory ? { recoveryDir: directory } : {}) }, error: { kind: "pull-failed", message: `${message} Inspect the handoff and recovery files before continuing; no automatic retry was attempted.`, retryable: false } });
+  } finally { await inspector?.close(); }
 };
 handoffPull.action(registerHandoffPull);
 handoffCommand.command("continue").requiredOption("--to <recipient>", "Handoff recipient identity").option("--handoff-id <id>", "Pull this pending handoff by ID").option("--output-dir <path>", "Parent directory for the secure input package").option("--json", "Write the protocol JSON envelope").action(registerHandoffPull);

@@ -24,9 +24,11 @@ export async function selectCredential(
   providerConfig: ProviderConfig,
   environment: NodeJS.ProcessEnv = process.env,
   now = Date.now(),
+  signal?: AbortSignal,
 ): Promise<CredentialLease> {
   return withFileLock(statePath, async () => {
     const state = await loadState(statePath);
+    signal?.throwIfAborted();
     const providerState = (state.providers[provider] ??= { cursor: 0, keys: {} });
     const available = providerConfig.keyRefs.flatMap((reference) => {
       const keyId = keyIdFor(provider, reference);
@@ -55,7 +57,7 @@ export async function selectCredential(
     throw new ProviderError(`Provider ${provider} has no usable API key; all configured keys are unavailable.`, {
       kind: "config",
     });
-  });
+  }, signal ? { signal } : {});
 }
 
 export function resolveOwnedCredential(

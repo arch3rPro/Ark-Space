@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { grantEveryoneRead, managedTemp } from "./fixtures/managed-temp.js";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -79,4 +79,11 @@ it("rejects a linked ancestor before creating a response cache", async () => {
   await mkdir(target, { mode: 0o700 });
   await symlink(target, link, process.platform === "win32" ? "junction" : "dir");
   await expect(getCachedContent("a".repeat(32), join(link, "child", "state.json"))).rejects.toThrow("Unsafe response cache directory");
+});
+
+it("rejects a cache file with another hard link", async () => {
+  const { statePath, responseId } = await cached("fixture");
+  const home = dirname(statePath);
+  await link(join(home, "web-responses.json"), join(home, "linked.json"));
+  await expect(getCachedContent(responseId, statePath)).rejects.toThrow("Unsafe response cache file.");
 });

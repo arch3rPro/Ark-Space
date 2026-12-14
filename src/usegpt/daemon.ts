@@ -3,6 +3,7 @@ import { existsSync, chmodSync, closeSync, lstatSync, mkdirSync, openSync, readF
 import { createConnection, createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { executeUseGpt } from "../capabilities/usegpt.js";
 import { resolveArkSpacePaths } from "../config/paths.js";
 import { loadConfig } from "../config/store.js";
@@ -15,6 +16,7 @@ export interface DaemonStatus { running: boolean; dataDir: string; pid?: number;
 export interface UseGptDaemon { close(): Promise<void>; closed: Promise<void>; endpoint: string; }
 export class DaemonEndpointError extends Error {}
 class DaemonNotRunningError extends Error {}
+class DaemonNoReplyError extends Error {}
 
 export function defaultDaemonDataDir(): string { return DEFAULT_DATA_DIR; }
 export function normalizeDaemonDataDir(value: string): string {
@@ -163,42 +165,88 @@ export async function daemonRequest(dataDir: string, request: unknown, timeoutMs
   privateDirectory(files.runtime, false);
   const lock = readLock(files.lock);
   if (!lock || !alive(lock.pid)) throw new DaemonNotRunningError("UseGPT daemon is not running.");
+  return exchange(files.socket, request, timeoutMs);
+}
+
+function exchange(endpoint: string, request: unknown, timeoutMs: number): Promise<unknown> {
   const payload = `${JSON.stringify(request)}\n`;
   if (Buffer.byteLength(payload) > MAX_REQUEST_BYTES) throw new Error("Daemon request exceeds limit.");
   return new Promise((done, reject) => {
-    const socket = createConnection(files.socket);
+    const socket = createConnection(endpoint);
     let buffer = Buffer.alloc(0);
     const timer = setTimeout(() => socket.destroy(new Error("Daemon request timed out; its outcome may be unknown.")), timeoutMs);
-    socket.once("close", () => clearTimeout(timer));
-    socket.once("error", reject);
+    socket.once("end", () => socket.destroy());
+    socket.once("close", hadError => {
+      clearTimeout(timer);
+      if (hadError) return; // The error listener preserves the transport error.
+      if (!buffer.length) return reject(new DaemonNoReplyError("Daemon closed without a reply; request outcome may be unknown."));
+      if (!socket.readableEnded) return reject(new Error("Daemon response interrupted; request outcome may be unknown."));
+      try { done(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer))); }
+      catch { reject(new Error("Daemon returned invalid JSON; request outcome may be unknown.")); }
+    });
+    socket.once("error", error => {
+      if (buffer.length && isConnectionLoss(error)) {
+        reject(new Error("Daemon response interrupted; request outcome may be unknown.", { cause: error }));
+      } else reject(error);
+    });
     socket.once("connect", () => socket.write(payload));
     socket.on("data", (chunk: Buffer) => {
       if (buffer.length + chunk.length > MAX_RESPONSE_BYTES) { socket.destroy(new Error("Daemon response exceeds limit.")); return; }
       buffer = Buffer.concat([buffer, chunk]);
     });
-    socket.once("end", () => {
-      try { done(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer))); }
-      catch { reject(new Error("Daemon returned invalid JSON; request outcome may be unknown.")); }
-      finally { socket.destroy(); }
-    });
   });
+}
+
+function isConnectionLoss(error: unknown): boolean {
+  return error instanceof DaemonNoReplyError || ["ENOENT", "ECONNREFUSED", "ECONNRESET", "EPIPE"].includes((error as NodeJS.ErrnoException)?.code ?? "");
+}
+
+function liveOwner(files: ReturnType<typeof filesFor>): LockRecord | undefined {
+  try { privateDirectory(files.runtime, false); }
+  catch (error) { if (missing(error)) return undefined; throw error; }
+  const lock = readLock(files.lock);
+  return lock && alive(lock.pid) ? lock : undefined;
+}
+
+function sameOwner(a: LockRecord, b: LockRecord): boolean {
+  return a.pid === b.pid && a.token === b.token;
 }
 
 export async function daemonStatus(dataDir = DEFAULT_DATA_DIR): Promise<DaemonStatus> {
   const files = filesFor(dataDir);
-  try {
-    privateDirectory(files.runtime, false);
-    const lock = readLock(files.lock);
-    if (!lock || !alive(lock.pid)) return { running: false, dataDir: files.root };
-    const result = await daemonRequest(files.root, { type: "status" }, 1_000) as { running?: boolean; token?: string; pid?: number };
-    return { running: result.running === true && result.token === lock.token && result.pid === lock.pid, pid: lock.pid, dataDir: files.root };
-  } catch (error) {
-    // Shutdown may remove the owner record between the probe and the request.
-    if (error instanceof DaemonNotRunningError || missing(error) || ["ECONNREFUSED", "ECONNRESET"].includes((error as NodeJS.ErrnoException).code ?? "")) {
-      return { running: false, dataDir: files.root };
+  const deadline = performance.now() + 1_000;
+  let owner = liveOwner(files);
+  let backoff = 1;
+  while (owner) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error("Daemon status timed out.");
+    let reply: LockRecord & DaemonStatus;
+    try {
+      reply = await exchange(files.socket, { type: "status" }, remaining) as LockRecord & DaemonStatus;
+    } catch (error) {
+      if (!isConnectionLoss(error)) throw error;
+      // Shutdown closes clients before releasing ownership. Only a failed
+      // connect can also mean the owner is starting and has yet to listen.
+      const connecting = missing(error) || (error as NodeJS.ErrnoException).code === "ECONNREFUSED";
+      let current = liveOwner(files);
+      while (current && sameOwner(current, owner)) {
+        const budget = deadline - performance.now();
+        if (budget <= 0) throw error;
+        await delay(Math.min(backoff, budget));
+        backoff = Math.min(backoff * 2, 25);
+        current = liveOwner(files);
+        if (connecting && performance.now() < deadline) break;
+      }
+      owner = current;
+      continue;
     }
-    throw error;
+    if (reply?.running !== true || reply.dataDir !== files.root) throw new Error("Invalid daemon status response.");
+    const current = liveOwner(files);
+    if (current && sameOwner(reply, current)) return { running: true, pid: current.pid, dataDir: files.root };
+    if (!sameOwner(reply, owner)) throw new Error("Daemon status does not match its owner.");
+    owner = current;
   }
+  return { running: false, dataDir: files.root };
 }
 
 export async function stopUseGptDaemon(dataDir = DEFAULT_DATA_DIR): Promise<DaemonStatus> {

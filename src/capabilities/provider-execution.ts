@@ -31,9 +31,11 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
     ? AbortSignal.any([timeoutSignal, options.context.signal])
     : timeoutSignal;
   let lastError = new ProviderError("No configured provider can execute this capability.", { kind: "config" });
+  const expired = () => operationSignal.aborted || Date.now() >= deadline;
+  const cancelled = () => ({ ok: false as const, error: new ProviderError("Provider operation was cancelled or timed out.", { kind: "transient", safeToRetry: false }), attempts });
 
   for (const providerId of options.providerIds) {
-    if (operationSignal.aborted) return { ok: false, error: new ProviderError("Provider operation was cancelled or timed out.", { kind: "transient", safeToRetry: false }), attempts };
+    if (expired()) return cancelled();
     const providerConfig = getProviderConfig(options.context.config, providerId, options.context.environment ?? process.env);
     if (!providerConfig?.enabled) continue;
 
@@ -99,19 +101,25 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
 
     const maximumKeyAttempts = Math.max(1, providerConfig.keyRefs.length);
     for (let keyAttempt = 0; keyAttempt < maximumKeyAttempts; keyAttempt += 1) {
+      if (expired()) return cancelled();
       let credential;
       try {
-        credential = await selectCredential(
+        credential = await awaitWithAbort(selectCredential(
           options.context.statePath,
           providerId,
           providerConfig,
           options.context.environment ?? process.env,
-        );
+          Date.now(),
+          operationSignal,
+        ), operationSignal);
       } catch (error) {
+        if (expired()) return cancelled();
         lastError = normalizeProviderError(error);
         break;
       }
 
+      // Selection may settle during the abort grace period, before any provider ran.
+      if (expired()) return cancelled();
       try {
         const operation = options.invoke(
           providerId,

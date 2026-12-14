@@ -24,7 +24,9 @@ The `arks` distribution and state model must pass on:
 
 ### Private files and UseGPT processes
 
-On Windows, the Web response cache and UseGPT handoff packages require Windows PowerShell 5.1 to inspect filesystem access controls. The current user must own the directory and files. Access grants may name the current user, Local System or local Administrators. An inherit-only Creator Owner rule is permitted. Verification failure stops the operation before writing private content.
+On Windows, the Web response cache and UseGPT handoff packages use PowerShell to inspect filesystem access controls. The current user must own the directory and files and have a read grant. Windows can assign ownership to local Administrators when the active token has that default owner. In this case the token must also have the Administrator role and the user's own SID must have an applicable Full Control grant, either explicit or inherited. All grants are restricted to the current user, Local System and local Administrators, with an exception for inherit-only Creator Owner. The inspector reads fresh permissions before writing private content. An unsafe descriptor or unavailable inspection stops the operation.
+
+The CLI looks for PowerShell 7 in the system drive's standard Program Files location and then in readable Microsoft PowerShell x64 packages under WindowsApps. It checks the package manifest identity and rejects linked paths. If neither installation is available, the CLI uses Windows PowerShell 5.1 in System32. Each inspection has a three-second deadline, including initial discovery and startup.
 
 Local Hub storage and manual handoff commands run independently of the [POSIX Worker](usegpt-worker.md). The current daemon requires a Unix socket with a path of at most 100 UTF-8 bytes, including `/.daemon/hub.sock`. The Worker also requires POSIX process groups and owner-controlled permissions.
 

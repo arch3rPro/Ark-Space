@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { unlinkSync } from "node:fs";
+import { unlinkSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { daemonTemp } from "./fixtures/managed-temp.js";
 import { join, resolve } from "node:path";
-import { createConnection } from "node:net";
+import { createConnection, Socket } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
 import { createUseGptDaemon, daemonRequest, daemonStatus, stopUseGptDaemon } from "../src/usegpt/daemon.js";
 
@@ -120,6 +120,9 @@ daemonIt("starts outside the repo, persists task and artifact across restart, an
   const deadline = Date.now() + 5_000;
   while ((await daemonStatus(dataDir)).running && Date.now() < deadline) await new Promise(done => setTimeout(done, 25));
   expect((await daemonStatus(dataDir)).running).toBe(false);
+  for (const file of ["owner.json", "hub.sock"]) {
+    await expect(lstat(join(dataDir, ".daemon", file))).rejects.toMatchObject({ code: "ENOENT" });
+  }
   expect((await run("start")).code).toBe(0);
   expect(await invoke("usegpt.task.get", { taskId: task.id })).toMatchObject({ title: "Task" });
   expect(await invoke("usegpt.artifact.read", { artifactId: artifact.id, revision: 1 })).toMatchObject({ content: "durable 你好" });
@@ -160,4 +163,104 @@ daemonIt("reports command failures as JSON on stdout", async () => {
   const invalid = await cli(["usegpt", "daemon", "start", "--data-dir", "relative"], home);
   expect(invalid.code).toBe(1);
   expect(JSON.parse(invalid.stdout)).toMatchObject({ ok: false, command: "usegpt.daemon.start" });
+});
+
+vi.mock("node:net", async importOriginal => {
+  const net = await importOriginal<typeof import("node:net")>();
+  return { ...net, createConnection: vi.fn(net.createConnection) };
+});
+
+async function ownerFixture() {
+  const home = await daemonTemp(); homes.push(home);
+  const runtime = join(home, ".daemon");
+  const lock = join(runtime, "owner.json");
+  const owner = { pid: process.pid, token: randomUUID() };
+  await mkdir(runtime, { mode: 0o700 });
+  await writeFile(lock, JSON.stringify(owner), { mode: 0o600 });
+  return { home, lock, owner };
+}
+
+function onNextWrite(respond: (socket: Socket) => void) {
+  const socket = new Socket();
+  const write = vi.spyOn(socket, "write").mockImplementation(() => {
+    respond(socket);
+    return true;
+  });
+  vi.mocked(createConnection).mockImplementationOnce(() => {
+    queueMicrotask(() => socket.emit("connect"));
+    return socket;
+  });
+  return write;
+}
+
+const brokenPipe = () => Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+
+daemonIt.each(["EPIPE", "empty EOF", "close"])("checks for owner release after %s before reporting stopped", async kind => {
+  const { home, lock } = await ownerFixture();
+  const write = onNextWrite(socket => {
+    if (kind === "EPIPE") socket.destroy(brokenPipe());
+    else if (kind === "empty EOF") socket.push(null);
+    else socket.destroy();
+    setImmediate(() => unlinkSync(lock));
+  });
+  await expect(daemonStatus(home)).resolves.toEqual({ running: false, dataDir: home });
+  await expect(lstat(lock)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(write).toHaveBeenCalledExactlyOnceWith('{"type":"status"}\n');
+});
+
+daemonIt("surfaces a live owner's write failure when ownership persists", async () => {
+  const { home } = await ownerFixture();
+  onNextWrite(socket => socket.destroy(brokenPipe()));
+  await expect(daemonStatus(home)).rejects.toMatchObject({ code: "EPIPE" });
+});
+
+daemonIt("checks the replacement owner's token after losing the previous connection", async () => {
+  const { home, lock } = await ownerFixture();
+  const replacement = { pid: process.pid, token: randomUUID() };
+  onNextWrite(socket => {
+    writeFileSync(lock, JSON.stringify(replacement));
+    socket.destroy();
+    onNextWrite(next => {
+      next.push(`${JSON.stringify({ ...replacement, running: true, dataDir: home })}\n`);
+      next.push(null);
+    });
+  });
+  await expect(daemonStatus(home)).resolves.toEqual({ running: true, pid: replacement.pid, dataDir: home });
+});
+
+daemonIt.each([
+  ["malformed", /invalid JSON/],
+  ["partial", /interrupted/],
+  ["wrong shape", /Invalid daemon status/],
+  ["wrong token", /does not match/],
+] as const)("preserves %s status errors even during owner release", async (kind, expected) => {
+  const { home, lock, owner } = await ownerFixture();
+  onNextWrite(socket => {
+    unlinkSync(lock);
+    if (kind === "partial") {
+      socket.emit("data", Buffer.from('{"running":'));
+      socket.destroy(brokenPipe());
+      return;
+    }
+    const wrongOwner = { ...owner, token: randomUUID(), running: true, dataDir: home };
+    const body = { malformed: "not-json", "wrong shape": "{}", "wrong token": JSON.stringify(wrongOwner) };
+    socket.push(`${body[kind]}\n`);
+    socket.push(null);
+  });
+  await expect(daemonStatus(home)).rejects.toThrow(expected);
+});
+
+daemonIt.each(["EPIPE", "close", "invalid JSON"])("never replays a mutation after %s", async kind => {
+  const { home, lock } = await ownerFixture();
+  const request = { protocolVersion: 1, capability: "usegpt.project.create", input: { name: "once" } };
+  const write = onNextWrite(socket => {
+    unlinkSync(lock);
+    if (kind === "EPIPE") socket.destroy(brokenPipe());
+    else if (kind === "close") socket.destroy();
+    else { socket.push("{"); socket.push(null); }
+  });
+  const pending = daemonRequest(home, request);
+  if (kind === "EPIPE") await expect(pending).rejects.toMatchObject({ code: "EPIPE" });
+  else await expect(pending).rejects.toThrow(/outcome may be unknown/);
+  expect(write).toHaveBeenCalledExactlyOnceWith(`${JSON.stringify(request)}\n`);
 });

@@ -148,7 +148,11 @@ hubIt("rejects unsafe handoff directories before claiming or writing private con
     await grantEveryoneRead(target, true);
     const insecure = await pull(target);
     expect(insecure.code).toBe(1);
-    expect(JSON.parse(insecure.stdout)).toMatchObject({ ok: false, data: { handoffId: "handoff_test", status: "unclaimed" } });
+    expect(JSON.parse(insecure.stdout)).toMatchObject({
+      ok: false, data: { handoffId: "handoff_test", status: "unclaimed" },
+      error: { kind: "pull-failed", message: expect.stringContaining("access controls must be private") },
+    });
+    expect(await readdir(target)).toEqual([]);
   }
 });
 
