@@ -23,7 +23,7 @@ This is the single entry point for current implementation progress, evidence bou
 | Skills: `notes`, `askme`, `gh-repo` | Canonical Skills are present; `notes` has its local lint check, while `askme` is conversational guidance and `gh-repo` is bounded source research. | Verify discovery/activation on target hosts; availability in the repository is not activation evidence. |
 | X / Nitter | Four read capabilities implemented. Targeted report records 105 tests and five live calls including thread page 2; HTTP plaintext warning retained: [report](.scratch/x-search/report.md). | Live polls (投票), exhaustive pagination, further account-limit/recovery cases, HTTPS deployment and platform qualification are not established by this run. |
 | Setup | Setup groups six services under five menu items. Linux PTY tests cover the source and offline-installed entries. | Human usability, actual external service interaction and hosted Windows/macOS terminals remain unqualified. |
-| Installation / platforms | Node.js minimum is `>=22.19.0`. The 0.2.0 release checks included 706 tests across 60 files, 113 source + 113 offline-installed Linux PTY checks, and exact-artifact CLI/MCP 0.2.0 verification with 77 tools; see [release evidence](release/0.2.0.md#release-verification). | Hosted OS and Claude Code/Codex installed-host evidence remain incomplete. No extra platform is promised. |
+| Installation / platforms | Node.js minimum is `>=22.19.0`. The [0.4.0 release checks](release/0.4.0.md#qualification) covered 791 tests, local installed hosts and 146 Linux PTY checks each for source and offline installation. | Investigate the hosted Linux x64 Node 22 Setup failures and qualify macOS arm64 on an available runner. |
 
 ## Next acceptance gates
 
