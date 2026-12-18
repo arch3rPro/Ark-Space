@@ -34,7 +34,7 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
   const expired = () => operationSignal.aborted || Date.now() >= deadline;
   const cancelled = () => ({ ok: false as const, error: new ProviderError("Provider operation was cancelled or timed out.", { kind: "transient", safeToRetry: false }), attempts });
 
-  for (const providerId of options.providerIds) {
+  providers: for (const providerId of options.providerIds) {
     if (expired()) return cancelled();
     const providerConfig = getProviderConfig(options.context.config, providerId, options.context.environment ?? process.env);
     if (!providerConfig?.enabled) continue;
@@ -114,7 +114,11 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
         ), operationSignal);
       } catch (error) {
         if (expired()) return cancelled();
-        lastError = normalizeProviderError(error);
+        const selectionError = normalizeProviderError(error);
+        if (!selectionError.safeToRetry) return { ok: false, error: selectionError, attempts };
+        // Unconfigured alternatives must not hide an earlier classified failure.
+        if (selectionError.kind === "config" && lastError.kind !== "config") continue providers;
+        lastError = selectionError;
         break;
       }
 
