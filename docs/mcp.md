@@ -8,6 +8,8 @@ arks mcp serve
 
 The server uses the stable v2 `@modelcontextprotocol/server` package and newline-delimited stdio transport. Standard output contains only MCP frames. Diagnostics use standard error.
 
+On first connection, `arks mcp serve` creates the same default `config.json` as non-interactive Setup if the file is missing. Discovery works before entering any keys. Use `arks setup` in a trusted terminal to configure services. Existing settings are preserved. If the configuration is invalid, correct it and reconnect.
+
 ## Host configuration
 
 Build and link the CLI before local development:

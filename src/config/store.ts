@@ -1,11 +1,13 @@
+import { lstat } from "node:fs/promises";
 import { ProviderError } from "../errors/provider-error.js";
 import { readJsonFile, withFileLock, writeJsonAtomic } from "../io/json-store.js";
 import type { ProviderId } from "../protocol/types.js";
 import { ArkSpaceConfigSchema, SearxngConfigSchema, SearxngInstanceSchema, defaultConfig, type ArkSpaceConfig } from "./schema.js";
 
-export async function loadConfig(path: string): Promise<ArkSpaceConfig> {
+export async function loadConfig(path: string, options: { initializeIfMissing?: boolean } = {}): Promise<ArkSpaceConfig> {
   const value = await readJsonFile(path);
   if (value === undefined) {
+    if (options.initializeIfMissing) return initializeConfig(path);
     throw new ProviderError(`ArkSpace configuration not found at ${path}`, { kind: "config" });
   }
   const parsed = ArkSpaceConfigSchema.safeParse(value);
@@ -21,6 +23,11 @@ export async function initializeConfig(path: string): Promise<ArkSpaceConfig> {
   return withFileLock(path, async () => {
     const current = await readJsonFile(path);
     if (current !== undefined) return ArkSpaceConfigSchema.parse(current);
+    // A dangling configuration symlink also reads as ENOENT. Preserve the link.
+    const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (entry) throw new ProviderError("Configuration path already exists. Check the file or symbolic link.", { kind: "config" });
     const config = defaultConfig();
     await writeJsonAtomic(path, config);
     return config;

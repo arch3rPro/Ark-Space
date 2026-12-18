@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -32,7 +32,7 @@ describe("MCP stdio transport", () => {
     expect(CAPABILITIES).toHaveLength(42);
   });
 
-  it("uses the installed manifest version and returns structured Protocol envelopes over stdio", async () => {
+  it("initializes a fresh host without setup and serves the installed version and Protocol envelopes", async () => {
     const home = await mkdtemp(join(tmpdir(), "arkspace-mcp-"));
     directories.push(home);
     const packageRoot = join(home, "package");
@@ -42,10 +42,13 @@ describe("MCP stdio transport", () => {
     metadata.version = "1.2.3";
     await writeFile(join(packageRoot, "package.json"), JSON.stringify(metadata));
     await symlink(resolve("node_modules"), join(packageRoot, "node_modules"), process.platform === "win32" ? "junction" : "dir");
-    await writeJsonAtomic(join(home, "config.json"), defaultConfig());
+    const profile = join(home, "首次连接 MCP");
+    const configHome = join(profile, process.platform === "win32" ? "ArkSpace" : "arkspace");
+    const env: NodeJS.ProcessEnv = { ...process.env, APPDATA: profile, XDG_CONFIG_HOME: profile, EXA_API_KEY: "fixture-first-run" };
+    delete env.ARKSPACE_HOME;
     const child = spawn(process.execPath, [join(packageRoot, "dist/cli/main.js"), "mcp", "serve"], {
       cwd: home,
-      env: { ...process.env, ARKSPACE_HOME: home },
+      env,
       stdio: ["pipe", "pipe", "pipe"],
     });
     const messages: Array<Record<string, unknown>> = [];
@@ -61,6 +64,8 @@ describe("MCP stdio transport", () => {
     try {
       send(child, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "arkspace-test", version: "1" } } });
       expect(await waitFor(messages, 1)).toHaveProperty("result.serverInfo.version", "1.2.3");
+      expect(await readdir(configHome)).toEqual(["config.json"]);
+      expect(JSON.parse(await readFile(join(configHome, "config.json"), "utf8"))).toEqual(defaultConfig());
       send(child, { jsonrpc: "2.0", method: "notifications/initialized" });
       send(child, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
       const listed = await waitFor(messages, 2);

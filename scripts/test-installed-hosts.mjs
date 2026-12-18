@@ -96,12 +96,12 @@ async function verifyClaude(executable) {
   const plugins = run("claude", ["plugin", "list"], { CLAUDE_CONFIG_DIR: config });
   if (!plugins.includes("arkspace@arkspace-dev") || !plugins.includes("enabled")) throw new Error("Claude Code did not discover the installed plugin.");
   // Claude checks stdio connectivity only from a trusted folder. Scope the test
-  // profile to an empty temporary directory and the synthetic ArkSpace home.
+  // profile to an empty temporary directory and a fresh ArkSpace home.
   const workspace = await realpath(await mkdtemp(join(temporary, "empty-")));
   const profile = join(temporary, "claude-mcp");
   await mkdir(profile, { mode: 0o700 });
   await writeFile(join(profile, ".claude.json"), JSON.stringify({ projects: { [workspace]: { hasTrustDialogAccepted: true } } }), { flag: "wx", mode: 0o600 });
-  const env = { CLAUDE_CONFIG_DIR: profile, ARKSPACE_HOME: join(temporary, "arkspace-home") };
+  const env = { CLAUDE_CONFIG_DIR: profile, ARKSPACE_HOME: join(temporary, "claude-first-run") };
   run("claude", ["mcp", "add", "--scope", "user", "arkspace", "--", executable, "mcp", "serve"], env, workspace);
   const mcp = run("claude", ["mcp", "get", "arkspace"], env, workspace);
   if (!mcp.includes(executable) || !mcp.includes("Connected")) throw new Error("Claude Code did not connect to installed ArkSpace MCP.");

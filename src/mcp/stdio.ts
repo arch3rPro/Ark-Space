@@ -10,7 +10,10 @@ export function serveArkSpaceStdio(options: InvokeOptions = {}): StdioServerHand
   // CLI passes its pre-hydration snapshot; direct startup captures at entry.
   const originalEnvironment = { ...(options.originalEnvironment ?? process.env) };
   const paths = options.paths ?? resolveArkSpacePaths(originalEnvironment);
-  const handle = serveStdio(async () => createMcpServer(await loadConfig(paths.config), { ...options, paths, originalEnvironment }), {
+  const handle = serveStdio(async () => {
+    const config = await loadConfig(paths.config, { initializeIfMissing: true });
+    return createMcpServer(config, { ...options, paths, originalEnvironment });
+  }, {
     onerror(error) {
       process.stderr.write(`arks mcp: ${error.message}\n`);
     },

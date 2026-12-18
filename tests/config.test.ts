@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { addEnvironmentKey, initializeConfig, loadConfig } from "../src/config/store.js";
-import { ArkSpaceConfigSchema } from "../src/config/schema.js";
+import { ArkSpaceConfigSchema, defaultConfig } from "../src/config/schema.js";
 
 const directories: string[] = [];
 
@@ -13,6 +13,28 @@ afterEach(async () => {
 });
 
 describe("configuration evolution", () => {
+  it("keeps ordinary reads strict and serializes concurrent first connections", async () => {
+    const path = await configPath();
+    await expect(loadConfig(path)).rejects.toMatchObject({ kind: "config" });
+    const results = await Promise.all([loadConfig(path, { initializeIfMissing: true }), initializeConfig(path)]);
+    expect(results).toEqual([defaultConfig(), defaultConfig()]);
+    expect(await loadConfig(path)).toEqual(defaultConfig());
+  });
+
+  it.each(["{broken", "{}", "null"])("preserves invalid configuration on first connection (%s)", async contents => {
+    const path = await configPath();
+    await writeFile(path, contents);
+    await expect(loadConfig(path, { initializeIfMissing: true })).rejects.toThrow();
+    expect(await readFile(path, "utf8")).toBe(contents);
+  });
+
+  it.skipIf(process.platform === "win32")("preserves a dangling configuration symlink", async () => {
+    const path = await configPath();
+    await symlink("missing.json", path);
+    await expect(loadConfig(path, { initializeIfMissing: true })).rejects.toMatchObject({ kind: "config" });
+    expect(await readlink(path)).toBe("missing.json");
+  });
+
   it("accepts per-capability enablement and distinct MCP/CLI names", () => {
     const config = ArkSpaceConfigSchema.parse({
       version: 1,
@@ -39,7 +61,7 @@ describe("configuration evolution", () => {
     const original = JSON.stringify({ ...initial, connections, tools });
     await writeFile(path, original);
     await initializeConfig(path);
-    await loadConfig(path);
+    expect(await loadConfig(path, { initializeIfMissing: true })).toMatchObject({ connections, tools });
     expect(await readFile(path, "utf8")).toBe(original);
     await addEnvironmentKey(path, "exa", "EXA_OTHER");
     expect(await loadConfig(path)).toMatchObject({ connections, tools });
