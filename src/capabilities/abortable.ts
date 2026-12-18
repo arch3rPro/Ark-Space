@@ -1,10 +1,11 @@
+import { setImmediate } from "node:timers/promises";
 import { ProviderError } from "../errors/provider-error.js";
 
 /** Return promptly when the caller aborts, even if the operation cannot cancel itself. */
 export async function awaitWithAbort<Data>(
   operation: Promise<Data>,
   signal: AbortSignal,
-  // Stateless reads can stop waiting immediately and classify their own attempt deadline.
+  // Stateless reads classify their attempt deadline independently of operation cancellation.
   readAbort?: () => ProviderError,
 ): Promise<Data> {
   const abortError = () => readAbort?.() ?? abortedProviderError(signal);
@@ -21,14 +22,16 @@ export async function awaitWithAbort<Data>(
   } catch (error) {
     // Give providers whose abort handler performs bounded cleanup one turn to
     // report it, without allowing an uncooperative promise to hang forever.
-    if (signal.aborted && !readAbort) {
-      // ponytail: one short grace window for provider cleanup; a provider-specific
-      // settlement hook can replace this if cleanup latency becomes measurable.
+    if (signal.aborted) {
+      // Read adapters may veto retry in their abort handler. Let that rejection settle
+      // this turn, reserving the longer cleanup window for resource-aware callers.
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const settled = await Promise.race([
           operation.then(value => ({ ok: true as const, value }), reason => ({ ok: false as const, reason })),
-          new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 25); }),
+          readAbort ? setImmediate() : new Promise<undefined>(resolve => {
+            timer = setTimeout(() => resolve(undefined), 25);
+          }),
         ]);
         if (settled) {
           if (settled.ok) return settled.value;

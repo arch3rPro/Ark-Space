@@ -6,6 +6,7 @@ import { executeWebFetch } from "../src/capabilities/web-fetch.js";
 import { executeWebSearch } from "../src/capabilities/web-search.js";
 import { ArkSpaceConfigSchema, defaultConfig } from "../src/config/schema.js";
 import { classifyHttpFailure, ProviderError } from "../src/errors/provider-error.js";
+import { writeJsonAtomic } from "../src/io/json-store.js";
 import { keyIdFor, loadState, recordKeyResult } from "../src/key-pool/key-pool.js";
 import { resolveWebFetchInput, resolveWebSearchInput } from "../src/protocol/schema.js";
 import type { ProviderId } from "../src/protocol/types.js";
@@ -182,6 +183,22 @@ describe("automatic web reads", () => {
     if (row.status === 401) expect(results[1]!.attempts.map(a => a.provider)).toEqual(row.allowAuth && !row.pinned ? ["tavily"] : []);
   });
 
+  it.each([0, 1, 2])("prioritizes operator disablement over missing credentials at position %i", async position => {
+    const f = await fixture();
+    delete f.environment.TAVILY_1;
+    delete f.environment.FIRECRAWL_1;
+    f.config.providerOrder = ["tavily", "firecrawl"];
+    f.config.providerOrder.splice(position, 0, "exa");
+    const id = keyIdFor("exa", f.config.providers.exa!.keyRefs[0]!);
+    await writeJsonAtomic(f.statePath, { version: 1, providers: { exa: { cursor: 0, keys: {
+      [id]: { status: "disabled", lastFailure: "operator-disabled", consecutiveFailures: 0 },
+    } } } });
+    expect(await f.search()).toMatchObject({
+      ok: false, attempts: [], error: { kind: "config", message: expect.stringMatching(/disabled/i) },
+    });
+    expect(f.calls).toEqual([]);
+  });
+
   it("reports the earliest cooldown without an attempt and schedules exactly at expiry", async () => {
     const f = await fixture([3, 0, 0]);
     const config = f.config.providers.exa!;
@@ -249,6 +266,24 @@ describe("automatic web reads", () => {
       attempts: [{ provider: "exa", safeToRetry: false }],
     });
     expect(f.calls).toEqual(["E"]);
+  });
+
+  it("keeps a provider retry veto reported while the attempt aborts", async () => {
+    const f = await fixture();
+    mockDeadlines();
+    let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    f.providers.get("exa")!.search = async ({ signal }) => new Promise<never>((_, reject) => {
+      signal!.addEventListener("abort", () => {
+        reject(new ProviderError("retry veto", { kind: "network", safeToRetry: false }));
+      });
+      started();
+    });
+    const pending = f.search();
+    await ready;
+    await vi.advanceTimersByTimeAsync(5_025);
+    expect(await pending).toMatchObject({ ok: false, attempts: [{ provider: "exa", safeToRetry: false }] });
+    expect(f.calls).toEqual([]);
   });
 
   it("does not shorten the only healthy provider's budget or override a retry veto", async () => {

@@ -38,6 +38,9 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
     options.context.signal?.aborted ? "Provider operation was cancelled." : "Provider operation timed out.",
     { kind: "transient", safeToRetry: false },
   );
+  const readInterruption = () => expired()
+    ? interrupted()
+    : new ProviderError("Provider attempt timed out.", { kind: "network" });
   const cancelled = () => ({ ok: false as const, error: interrupted(), attempts });
 
   let providerIds = options.providerIds;
@@ -160,16 +163,14 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
       const attemptSignal = alternatives
         ? AbortSignal.any([operationSignal, AbortSignal.timeout(budget)])
         : operationSignal;
-      const readAbort = options.automaticWebRead
-        ? () => expired() ? interrupted() : new ProviderError("Provider attempt timed out.", { kind: "network" })
-        : undefined;
+      const readAbort = options.automaticWebRead ? readInterruption : undefined;
       try {
         const operation = options.invoke(
           providerId,
           credential.value,
           providerConfig.baseUrl,
           attemptSignal,
-          alternatives ? budget : options.timeoutMs,
+          options.automaticWebRead ? budget : options.timeoutMs,
         );
         if (!operation) {
           lastError = new ProviderError(`Provider ${providerId} does not implement this capability.`, { kind: "config" });

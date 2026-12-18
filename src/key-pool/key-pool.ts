@@ -48,7 +48,7 @@ export function inspectCredentialPool(
   environment: NodeJS.ProcessEnv,
   state: ProviderState | undefined,
   now: number,
-): { credential: CredentialLease; nextCursor: number } | { error: ProviderError } {
+): { credential: CredentialLease; nextCursor: number } | { error: ProviderError; missing?: boolean } {
   let disabled = false;
   let rejected = false;
   let earliest: { kind: "rate-limit" | "quota"; until: number } | undefined;
@@ -93,7 +93,7 @@ export function inspectCredentialPool(
   }
   if (rejected) return { error: new ProviderError(`${prefix} Credentials were rejected.`, { kind: "auth" }) };
   const reason = disabled ? "Disabled keys are unavailable." : "Credential configuration or values are missing.";
-  return { error: new ProviderError(`${prefix} ${reason}`, { kind: "config" }) };
+  return { error: new ProviderError(`${prefix} ${reason}`, { kind: "config" }), missing: !disabled };
 }
 
 function isCooling(state: KeyState, now: number): boolean {
