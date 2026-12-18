@@ -66,6 +66,26 @@ All operations return the non-Web `connection: "weknora"` envelope. Request/resp
 | `web` | `code.context` | Retrieve current implementation examples and supporting context. | Exa | Single Provider. |
 | `research` | `research.run` | Run a bounded multi-source research synthesis. | Exa, Tavily | Fallback only after the prior Research Job is safely settled. |
 
+## Automatic Web reads
+
+By default, `web.search` and remote `web.fetch` start at the beginning of `providerOrder` and return the first success, including an empty result. Each Provider rotates its own keys across requests. To distribute starting positions, add this top-level field to your existing `config.json` (JSON fragment).
+
+```json
+{ "webProviderStrategy": "round-robin" }
+```
+
+Remove the field or set it to `"ordered"` to restore the default. The stored position is used again if you re-enable rotation. Only include Providers authorized to receive the query or URLs. Each can become the first destination. A request with an explicit Provider stays pinned and leaves automatic positions alone. Local fetch requires explicit selection. Automatic SearXNG selection requires search and explicit inclusion in the order. Its namespaced options require explicit selection.
+
+Round-robin follows the configured order after the last reserved Provider, wrapping to the beginning. It skips disabled, unconfigured and incompatible entries. If the previous Provider leaves the order, selection starts from the beginning. Search and fetch reserve their starts independently under the shared state lock before network I/O. A selected start counts once even on failure or subsequent cancellation. Key retries, SearXNG instance failover and Provider fallback spend no further turns. Old v1 files load directly. The optional `lastWebProvider` state field records Provider IDs only. Older builds with strict schemas reject files containing the new fields.
+
+When a Provider permits `network` fallback, automatic reads divide the remaining deadline among eligible Providers. Its keys or instances share that Provider’s time. A timed-out attempt reports `network`. The next Provider can run only while retry is safe and the operation is active. User cancellation and total timeout stop the operation. An adapter that ignores abort may still be running when the caller stops waiting.
+
+### Unavailable key pools
+
+A selection failure adds no attempt. A valid available key wins. Otherwise, a mixed pool reports the earliest recovering key’s `rate-limit` or `quota` error and wait in milliseconds, with rate limiting winning a tie. Rejected credentials report `auth`. Operator-disabled keys and missing values have distinct `config` messages, with disablement taking precedence. Invalid active overrides fail validation. Protocol v1 exposes the wait in the error message. The CLI and MCP use the same classification.
+
+A Provider’s `fallbackOn` governs classified failures, including later requests that encounter a still-restricted pool. The default permits `rate-limit`, `quota`, `network` and `transient`. A 401 disables the key and blocks default cross-Provider fallback when the pool has no other usable key. A 403 reports `permission` and leaves the key enabled. Operator disablement survives all results. A late success records checked time while preserving active cooldown, exhaustion or authentication disablement. Selection resumes at cooldown expiry. Replace or re-enable rejected credentials through Setup. New failures update health in the order recorded under the lock.
+
 ## SearXNG search
 
 SearXNG and the rebuilt human Setup workbench are included in [0.1.3](../release/0.1.3.md); the release notes record verification evidence and qualification limits. Keyless Exa MCP access and Tavily/Firecrawl OAuth are research topics only, not implemented Providers or authentication backends.

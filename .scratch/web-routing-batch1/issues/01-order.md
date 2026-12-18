@@ -1,7 +1,11 @@
 # 默认顺序与密钥轮换
 
-Status: claimed
+Status: resolved
 
 ## Comments
 
 基线 3/5/5 个密钥，连续六次首个成功为 E1 E2 E3 E1 E2 E3。现有首个成功即返回和池内轮换成立。保留默认逻辑，用回归保护。
+
+## Answer
+
+基线行为成立，保留顺序首个成功和每家独立密钥池。六次调用仍为 E1 E2 E3 E1 E2 E3。显式 Provider 单独执行。
