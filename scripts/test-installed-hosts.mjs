@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -21,7 +21,7 @@ try {
   if (run(executable, ["--version"]).trim() !== version) throw new Error("Packed arks version check failed.");
 
   await verifyInstalledMcp(executable);
-  verifyClaude(executable);
+  await verifyClaude(executable);
   verifyCodex(executable);
   process.stdout.write("Installed package, Claude Code plugin/MCP, Codex MCP, cancellation, and clean exit checks passed.\n");
 } finally {
@@ -44,6 +44,8 @@ async function verifyInstalledMcp(executable) {
   if (!address || typeof address === "string") throw new Error("Could not start cancellation fixture server.");
   const configPath = join(home, "config.json");
   const config = await parseJsonFile(configPath);
+  config.connections = { usegpt: { enabled: true, libraryEnabled: true, agentEnabled: true } };
+  config.tools["usegpt.artifact.read"] = { mcpName: "archived_reader" };
   config.providerOrder = ["tavily"];
   config.providers.tavily.baseUrl = `http://127.0.0.1:${address.port}`;
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
@@ -69,6 +71,7 @@ async function verifyInstalledMcp(executable) {
   send(child, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
   const toolList = await response(messages, 2, readProtocolError);
   const tools = toolList.result.tools.map((tool) => tool.name);
+  if (tools.length !== 42 || tools.some(name => name.startsWith("usegpt_") || name === "archived_reader")) throw new Error("Unexpected installed MCP tools with archived configuration.");
   for (const required of ["web_search", "browser_interact", "monitor_create", "monitor_site_create"]) if (!tools.includes(required)) throw new Error(`Installed MCP did not discover ${required}.`);
   send(child, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "monitor_list", arguments: { limit: 1 } } });
   const call = await response(messages, 3, readProtocolError);
@@ -85,15 +88,22 @@ async function verifyInstalledMcp(executable) {
   await new Promise((resolvePromise) => server.close(resolvePromise));
 }
 
-function verifyClaude(executable) {
+async function verifyClaude(executable) {
   const config = join(temporary, "claude");
   run("claude", ["plugin", "validate", root], { CLAUDE_CONFIG_DIR: config });
   run("claude", ["plugin", "marketplace", "add", "./"], { CLAUDE_CONFIG_DIR: config });
   run("claude", ["plugin", "install", "arkspace@arkspace-dev", "--scope", "user"], { CLAUDE_CONFIG_DIR: config });
   const plugins = run("claude", ["plugin", "list"], { CLAUDE_CONFIG_DIR: config });
   if (!plugins.includes("arkspace@arkspace-dev") || !plugins.includes("enabled")) throw new Error("Claude Code did not discover the installed plugin.");
-  run("claude", ["mcp", "add", "--scope", "user", "arkspace", "--", executable, "mcp", "serve"], { CLAUDE_CONFIG_DIR: config });
-  const mcp = run("claude", ["mcp", "get", "arkspace"], { CLAUDE_CONFIG_DIR: config });
+  // Claude checks stdio connectivity only from a trusted folder. Scope the test
+  // profile to an empty temporary directory and the synthetic ArkSpace home.
+  const workspace = await realpath(await mkdtemp(join(temporary, "empty-")));
+  const profile = join(temporary, "claude-mcp");
+  await mkdir(profile, { mode: 0o700 });
+  await writeFile(join(profile, ".claude.json"), JSON.stringify({ projects: { [workspace]: { hasTrustDialogAccepted: true } } }), { flag: "wx", mode: 0o600 });
+  const env = { CLAUDE_CONFIG_DIR: profile, ARKSPACE_HOME: join(temporary, "arkspace-home") };
+  run("claude", ["mcp", "add", "--scope", "user", "arkspace", "--", executable, "mcp", "serve"], env, workspace);
+  const mcp = run("claude", ["mcp", "get", "arkspace"], env, workspace);
   if (!mcp.includes(executable) || !mcp.includes("Connected")) throw new Error("Claude Code did not connect to installed ArkSpace MCP.");
 }
 function verifyCodex(executable) {
@@ -103,8 +113,8 @@ function verifyCodex(executable) {
   const mcp = run("codex", ["mcp", "get", "arkspace"], { CODEX_HOME: home });
   if (!mcp.includes(executable) || !mcp.includes("enabled: true")) throw new Error("Codex did not discover installed ArkSpace MCP.");
 }
-function run(command, args, extraEnvironment = {}) {
-  const result = spawnSync(command, args, { cwd: root, env: mergedEnv(extraEnvironment), encoding: "utf8", timeout: 120_000 });
+function run(command, args, extraEnvironment = {}, cwd = root) {
+  const result = spawnSync(command, args, { cwd, env: mergedEnv(extraEnvironment), encoding: "utf8", timeout: 120_000 });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status}):\n${result.stderr || result.stdout}`);
   return result.stdout;
