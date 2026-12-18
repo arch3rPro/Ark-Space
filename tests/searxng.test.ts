@@ -216,6 +216,31 @@ it("bounds the total deadline across two hung endpoints", async () => {
   expect(result.ok).toBe(false); expect(result.attempts).toHaveLength(2); expect(Date.now() - started).toBeLessThan(1250);
   await new Promise(resolve => setTimeout(resolve, 30)); expect(closed).toBe(2);
 });
+it("persists automatic starts across CLI restarts independently of authorized SearXNG instances", async () => {
+  const { h, a, b, context } = await multi(200);
+  const exa = await fixture({ results: [] });
+  const env = { ARKSPACE_HOME: h, EXA_API_KEY: "synthetic-cli" };
+  context.config.webProviderStrategy = "round-robin";
+  context.config.providers.exa!.baseUrl = exa.baseUrl;
+  const request = join(h, "request.json");
+  await writeFile(request, JSON.stringify({ protocolVersion: 1, capability: "web.search", input: { query: "skills" } }));
+  const invoke = async () => {
+    const response = await cli(["invoke", "web.search", "--input", request], env);
+    expect(response.code).toBe(0);
+    return JSON.parse(response.stdout).provider;
+  };
+  await writeFile(join(h, "config.json"), JSON.stringify(context.config));
+  expect(await invoke()).toBe("exa");
+  expect(await invoke()).toBe("exa");
+  expect([a.requests.length, b.requests.length]).toEqual([0, 0]);
+  context.config.providerOrder = ["exa", "searxng"];
+  await writeFile(join(h, "config.json"), JSON.stringify(context.config));
+  expect(await invoke()).toBe("searxng");
+  expect(await invoke()).toBe("exa");
+  expect(await invoke()).toBe("searxng");
+  expect([exa.requests.length, a.requests.length, b.requests.length]).toEqual([3, 1, 1]);
+}, 15_000);
+
 it("rotates through concurrent built CLI invoke processes and reports config-only instance counts", async () => {
   const { h, a, b } = await multi(200);
   const env = { ARKSPACE_HOME: h };

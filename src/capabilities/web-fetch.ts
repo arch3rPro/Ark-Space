@@ -21,9 +21,12 @@ export async function executeWebFetch(
   context: WebFetchContext,
 ): Promise<FetchSuccessEnvelope | FailureEnvelope<"web.fetch">> {
   if (input.provider === "local") return executeLocalFetch(input, context);
-  const providerIds = input.provider ? [input.provider] : context.config.providerOrder;
+  const providerIds = input.provider ? [input.provider] : context.config.providerOrder.filter(
+    id => id !== "local" && id !== "searxng" && context.providers.has(id),
+  );
   const result = await executeWithProviders({
     providerIds,
+    ...(!input.provider && { automaticWebRead: "web.fetch" }),
     timeoutMs: input.timeoutMs,
     context,
     invoke: (providerId, apiKey, baseUrl, signal) => {

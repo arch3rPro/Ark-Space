@@ -77,12 +77,79 @@ describe("automatic web reads", () => {
 
   it("reserves one provider turn per request with independent key pools", async () => {
     const f = await fixture([3, 5, 5]);
-    Object.assign(f.config, { webProviderStrategy: "round-robin" });
+    f.config.webProviderStrategy = "round-robin";
     for (let i = 0; i < 60; i++) await f.search();
     expect(f.calls.slice(0, 6)).toEqual(["E1", "T1", "F1", "E2", "T2", "F2"]);
     for (const [initial, counts] of [["E", [7, 7, 6]], ["T", [4, 4, 4, 4, 4]], ["F", [4, 4, 4, 4, 4]]] as const) {
       expect(counts.map((_, i) => f.calls.filter(call => call === initial + (i + 1)).length)).toEqual(counts);
     }
+  });
+
+  it("interleaves independent search and fetch starts over shared per-provider key pools", async () => {
+    const f = await fixture([3, 5, 5]);
+    f.config.webProviderStrategy = "round-robin";
+    for (let i = 0; i < 6; i++) {
+      await f.search();
+      await f.fetch();
+    }
+    expect(f.calls).toEqual(["E1", "E2", "T1", "T2", "F1", "F2", "E3", "E1", "T3", "T4", "F3", "F4"]);
+  });
+
+  it("keeps explicit reads pinned and does not count disabled, unavailable or incompatible alternatives", async () => {
+    const f = await fixture();
+    f.config.webProviderStrategy = "round-robin";
+    f.config.providerOrder = ["local", "searxng", "exa", "tavily", "firecrawl"];
+    f.environment.SEARXNG_URL = "https://search.example.test";
+    f.config.providers.local = f.config.providers.exa;
+    f.providers.set("local", f.providers.get("exa")!);
+    f.providers.set("searxng", f.providers.get("exa")!);
+    await f.search("tavily");
+    await f.fetch("tavily");
+    expect(await f.fetch("local")).toMatchObject({ ok: false, error: { kind: "config" }, attempts: [] });
+    expect((await loadState(f.statePath)).lastWebProvider).toBeUndefined();
+    await f.search();
+    await f.fetch();
+    f.config.providers.tavily!.enabled = false;
+    await f.search();
+    await f.fetch();
+    f.config.providers.tavily!.enabled = true;
+    delete f.environment.EXA_1;
+    await f.search();
+    await f.fetch();
+    expect(f.calls).toEqual(["T1", "T1", "E1", "E1", "F1", "F1", "T1", "T1"]);
+  });
+
+  it("keeps the reserved start after key retry and permitted provider fallback", async () => {
+    const f = await fixture([2, 1, 1]);
+    f.config.webProviderStrategy = "round-robin";
+    let attempts = 0;
+    f.providers.get("exa")!.search = async () => {
+      throw new ProviderError("fixture", { kind: ++attempts === 1 ? "rate-limit" : "network" });
+    };
+    expect(await f.search()).toMatchObject({ ok: true, provider: "tavily", attempts: [
+      { provider: "exa", errorKind: "rate-limit" }, { provider: "exa", errorKind: "network" },
+      { provider: "tavily", ok: true },
+    ] });
+    expect(await f.search()).toMatchObject({ ok: true, provider: "tavily", attempts: [{ provider: "tavily" }] });
+    expect(attempts).toBe(2);
+  });
+
+  it("reserves three distinct starts before any concurrent call can complete", async () => {
+    const f = await fixture();
+    f.config.webProviderStrategy = "round-robin";
+    const completions: (() => void)[] = [];
+    for (const provider of f.providers.values()) {
+      provider.search = async ({ input }) => {
+        await new Promise<void>(resolve => completions.push(resolve));
+        return { query: input.query, results: [] };
+      };
+    }
+    const pending = providers.map(() => f.search());
+    await vi.waitFor(() => expect(completions).toHaveLength(3), { timeout: 3_000 });
+    for (const finish of completions.reverse()) finish();
+    const results = await Promise.all(pending);
+    expect(results.map(result => result.ok && result.provider).sort()).toEqual(["exa", "firecrawl", "tavily"]);
+    expect((await loadState(f.statePath)).lastWebProvider).toEqual({ "web.search": "firecrawl" });
   });
 
   it.each([

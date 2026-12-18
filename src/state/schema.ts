@@ -56,6 +56,10 @@ export const ArkSpaceStateSchema = z
   .object({
     version: z.literal(1),
     providers: z.record(z.string(), ProviderStateSchema),
+    lastWebProvider: z.object({
+      "web.search": z.enum(["exa", "tavily", "firecrawl", "searxng"]).optional(),
+      "web.fetch": z.enum(["exa", "tavily", "firecrawl"]).optional(),
+    }).strict().optional(),
     searxng: z.object({
       cursor: z.number().int().nonnegative(),
       instances: z.record(z.string().regex(/^[a-f0-9]{16}$/), z.object({

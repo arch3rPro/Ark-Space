@@ -1,5 +1,6 @@
 import type { ArkSpaceConfig } from "../config/schema.js";
 import { getProviderConfig, getSearxngConfig } from "../config/schema.js";
+import { planWebRead, type AutomaticWebRead } from "./web-routing.js";
 import { awaitWithAbort } from "./abortable.js";
 import { ProviderError } from "../errors/provider-error.js";
 import { recordKeyResult, selectCredential } from "../key-pool/key-pool.js";
@@ -19,6 +20,7 @@ export type ProviderExecutionResult<Data, Provider extends ProviderId = Provider
 
 export async function executeWithProviders<Data, Provider extends ProviderId>(options: {
   providerIds: Provider[];
+  automaticWebRead?: AutomaticWebRead;
   timeoutMs: number;
   context: ProviderExecutionContext;
   invoke: (provider: Provider, apiKey: string, baseUrl: string, signal: AbortSignal) => Promise<Data> | undefined;
@@ -34,7 +36,19 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
   const expired = () => operationSignal.aborted || Date.now() >= deadline;
   const cancelled = () => ({ ok: false as const, error: new ProviderError("Provider operation was cancelled or timed out.", { kind: "transient", safeToRetry: false }), attempts });
 
-  providers: for (const providerId of options.providerIds) {
+  let providerIds = options.providerIds;
+  if (options.automaticWebRead && !expired()) {
+    try {
+      providerIds = await awaitWithAbort(
+        planWebRead(options.automaticWebRead, providerIds, options.context, operationSignal), operationSignal,
+      );
+    } catch (error) {
+      if (expired()) return cancelled();
+      return { ok: false, error: normalizeProviderError(error), attempts };
+    }
+  }
+
+  providers: for (const providerId of providerIds) {
     if (expired()) return cancelled();
     const providerConfig = getProviderConfig(options.context.config, providerId, options.context.environment ?? process.env);
     if (!providerConfig?.enabled) continue;
@@ -43,7 +57,7 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
     if (providerId === "searxng") {
       if (!options.invokeKeyless) {
         lastError = new ProviderError("SearXNG does not implement this capability.", { kind: "config" });
-        if (options.providerIds.length === 1) break;
+        if (providerIds.length === 1) break;
         continue;
       }
       const config = getSearxngConfig(options.context.config, options.context.environment ?? process.env)!;
@@ -95,7 +109,7 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
           }
         }
       }
-      if (options.providerIds.length === 1 || !config.fallbackOn.includes(lastError.kind)) return { ok: false, error: lastError, attempts };
+      if (providerIds.length === 1 || !config.fallbackOn.includes(lastError.kind)) return { ok: false, error: lastError, attempts };
       continue;
     }
 
@@ -171,7 +185,7 @@ export async function executeWithProviders<Data, Provider extends ProviderId>(op
       }
     }
 
-    if (options.providerIds.length === 1) break;
+    if (providerIds.length === 1) break;
     if (lastError.kind === "config") continue;
     if (!providerConfig.fallbackOn.includes(lastError.kind)) break;
   }

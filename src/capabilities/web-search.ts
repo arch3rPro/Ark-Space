@@ -1,7 +1,7 @@
 import type { ArkSpaceConfig } from "../config/schema.js";
 import { SearxngProvider } from "../providers/searxng.js";
-import { ProviderError, correctionFor } from "../errors/provider-error.js";
-import type { FailureEnvelope, ProviderId, SuccessEnvelope, WebSearchInput } from "../protocol/types.js";
+import { correctionFor } from "../errors/provider-error.js";
+import type { FailureEnvelope, SuccessEnvelope, WebSearchInput } from "../protocol/types.js";
 import { PROTOCOL_VERSION } from "../protocol/types.js";
 import type { SearchProviderRegistry } from "../providers/registry.js";
 import { executeWithProviders } from "./provider-execution.js";
@@ -18,15 +18,24 @@ export async function executeWebSearch(
   input: WebSearchInput,
   context: WebSearchContext,
 ): Promise<SuccessEnvelope | FailureEnvelope<"web.search">> {
-  const providerIds = resolveProviderOrder(input.provider, context.config.providerOrder);
+  if (input.options?.searxng && input.provider !== "searxng") {
+    return {
+      protocolVersion: PROTOCOL_VERSION, ok: false, capability: "web.search", attempts: [], warnings: [],
+      error: { kind: "invalid-request", message: "SearXNG options require provider searxng.", retryable: false },
+    };
+  }
+  const providerIds = input.provider ? [input.provider] : context.config.providerOrder.filter(id => {
+    const adapter = context.providers.get(id);
+    return id !== "local" && adapter && (id === "searxng") === (adapter instanceof SearxngProvider);
+  });
   const result = await executeWithProviders({
     providerIds,
+    ...(!input.provider && { automaticWebRead: "web.search" }),
     timeoutMs: input.timeoutMs,
     context,
     invoke: (providerId, apiKey, baseUrl, signal) => {
       const provider = context.providers.get(providerId);
       if (provider instanceof SearxngProvider) return undefined;
-      if (input.options?.searxng) throw new ProviderError("SearXNG options require provider searxng.", { kind: "invalid-request" });
       return provider?.search({ input, apiKey, baseUrl, signal });
     },
     invokeKeyless: (providerId, baseUrl, signal, allowRanges, timeoutMs) => {
@@ -62,8 +71,4 @@ export async function executeWebSearch(
     attempts: result.attempts,
     warnings: [],
   };
-}
-
-function resolveProviderOrder(provider: ProviderId | undefined, configuredOrder: ProviderId[]): ProviderId[] {
-  return provider ? [provider] : configuredOrder;
 }

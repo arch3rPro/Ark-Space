@@ -174,6 +174,7 @@ export const ArkSpaceConfigSchema = z
     setupLanguage: z.enum(["en", "zh"]).optional(),
     connections: z.object({ weknora: WeknoraConnectionSchema.optional(), nitter: NitterConnectionSchema.optional(), usegpt: ArchivedConnectionSchema.optional() }).strict().optional(),
     providerOrder: z.array(z.enum(PROVIDER_IDS)).min(1),
+    webProviderStrategy: z.enum(["ordered", "round-robin"]).optional(),
     tools: z.partialRecord(StoredToolIdSchema, ToolConfigSchema).default({}),
     localFetch: LocalFetchConfigSchema.default({ enabled: false, allowRanges: [], trustEnvProxy: false }),
     webResponseCache: WebResponseCacheConfigSchema.default({ ttlSeconds: 3_600, maxCount: 100, maxBytes: 10_000_000 }),
