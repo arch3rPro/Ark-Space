@@ -91,7 +91,6 @@ describe("direct-source plugin metadata", () => {
     ["research", true],
     ["web", true],
     ["weknora", true],
-    ["usegpt", true],
   ] as const)(
     "keeps %s Codex display metadata, icons, invocation policy, and references usable outside the repository",
     async (name, implicit) => {

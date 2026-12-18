@@ -16,6 +16,10 @@ Load this for a relationship/flow visual or a formal/detailed answer. Choose the
 
 Use a visual when it makes a consequential relationship easier to understand. For a wrapper-versus-primitive comparison, include a relationship diagram unless the requested medium or length excludes it. A second visual should explain different information; use prose for the implication rather than repeating the same structure. Quantitative charts require real measurements, units, dates and sources.
 
+## Deliver a report file
+
+When the user requests a file, follow their format choice. Otherwise choose one format based on how the reader will use the report. Prefer Markdown for text, code, and documents meant for editing. Use standalone HTML when the reader needs precise layout, architecture diagrams, or a visual walkthrough. Embed CSS and SVG so the report works offline. Keep source links accessible and label diagrams in text. Preserve supplied attachments in their original formats unless the user requests conversion.
+
 ## Select an available renderer
 
 1. Honor the requested medium, host capabilities and existing installed tools. For an inline report, prefer an available chat-native visual renderer or visual Skill. Read its instructions only when actually using it. If Orca's `orca-chat-visuals` is available and `ORCA_CHAT_SCRATCH_DIR` is set, it can provide inline HTML; follow its storage and embed rules.
