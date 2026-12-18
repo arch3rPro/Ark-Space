@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { defaultConfig } from "../src/config/schema.js";
 import { writeJsonAtomic } from "../src/io/json-store.js";
+import { keyIdFor, recordKeyResult } from "../src/key-pool/key-pool.js";
 import { createMcpServer } from "../src/mcp/server.js";
 import { CAPABILITIES } from "../src/protocol/invoke.js";
 
@@ -85,6 +86,50 @@ describe("MCP stdio transport", () => {
       const rejected = await waitFor(messages, 4);
       expect(JSON.stringify(rejected)).not.toContain("cookie=secret");
       expect(rejected).toHaveProperty("error.code", -32602);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        const closed = new Promise(resolveClose => child.once("close", resolveClose));
+        child.kill("SIGTERM");
+        await closed;
+      }
+    }
+  });
+
+  it("reports a cooling key through both built invoke and MCP without a provider attempt", async () => {
+    const home = await mkdtemp(join(tmpdir(), "arkspace-mcp-pool-"));
+    directories.push(home);
+    const config = defaultConfig();
+    const exa = config.providers.exa!;
+    exa.baseUrl = "http://127.0.0.1:1";
+    await writeJsonAtomic(join(home, "config.json"), config);
+    await recordKeyResult(join(home, "state.json"), "exa", keyIdFor("exa", exa.keyRefs[0]!), exa,
+      { ok: false, kind: "rate-limit" });
+    const env = { ...process.env, ARKSPACE_HOME: home, EXA_API_KEY: "synthetic-pool-value" };
+    const entry = resolve("dist/cli/main.js");
+    const input = { query: "fixture", provider: "exa" };
+    const cli = spawnSync(process.execPath, [entry, "invoke", "web.search", "--input", "-"], {
+      env, encoding: "utf8", input: JSON.stringify({ protocolVersion: 1, capability: "web.search", input }),
+    });
+    const child = spawn(process.execPath, [entry, "mcp", "serve"], { env, stdio: ["pipe", "pipe", "pipe"] });
+    const messages: Array<Record<string, unknown>> = [];
+    let buffer = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      const lines = (buffer + chunk).split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) messages.push(JSON.parse(line));
+    });
+    try {
+      send(child, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "pool", version: "1" } } });
+      await waitFor(messages, 1);
+      send(child, { jsonrpc: "2.0", method: "notifications/initialized" });
+      send(child, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "web_search", arguments: input } });
+      const response = await waitFor(messages, 2);
+      const expected = { ok: false, error: { kind: "rate-limit", retryable: true }, attempts: [] };
+      expect(cli.status).toBe(1);
+      expect.soft(JSON.parse(cli.stdout)).toMatchObject(expected);
+      expect.soft(response.result).toMatchObject({ isError: true, structuredContent: expected });
+      expect(cli.stdout + cli.stderr + JSON.stringify(response)).not.toContain(env.EXA_API_KEY);
     } finally {
       if (child.exitCode === null && child.signalCode === null) {
         const closed = new Promise(resolveClose => child.once("close", resolveClose));
