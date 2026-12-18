@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { addEnvironmentKey, initializeConfig } from "../src/config/store.js";
+import { addEnvironmentKey, initializeConfig, loadConfig } from "../src/config/store.js";
 import { ArkSpaceConfigSchema } from "../src/config/schema.js";
 
 const directories: string[] = [];
@@ -21,6 +21,30 @@ describe("configuration evolution", () => {
       tools: { "web.search": { enabled: false, mcpName: "search_web", cliName: "search" } },
     });
     expect(config.tools["web.search"]).toEqual({ enabled: false, mcpName: "search_web", cliName: "search" });
+  });
+
+  it.each([false, true])("preserves archived settings and aliases across provider changes (Agent build %s)", async agent => {
+    const path = await configPath();
+    const initial = await initializeConfig(path);
+    expect(JSON.stringify(initial)).not.toContain("usegpt");
+    const connections = { usegpt: {
+      enabled: true, tunnelId: "tunnel_12345678", apiKeyRef: "env:CONTROL_PLANE_API_KEY",
+      dataDir: tmpdir(), saveDirectory: tmpdir(), tokenRef: "env:ARKSPACE_USEGPT_TOKEN",
+      ...(agent ? { libraryEnabled: false, agentEnabled: true } : {}),
+    } };
+    const tools = {
+      "usegpt.artifact.read": { enabled: false, mcpName: "archived_reader", cliName: "archived" },
+      ...(agent ? { "usegpt.agent.dispatch": { enabled: true } } : {}),
+    };
+    const original = JSON.stringify({ ...initial, connections, tools });
+    await writeFile(path, original);
+    await initializeConfig(path);
+    await loadConfig(path);
+    expect(await readFile(path, "utf8")).toBe(original);
+    await addEnvironmentKey(path, "exa", "EXA_OTHER");
+    expect(await loadConfig(path)).toMatchObject({ connections, tools });
+    expect(ArkSpaceConfigSchema.safeParse({ ...initial, tools: { "usegpt.unknown": {} } }).success).toBe(false);
+    expect(ArkSpaceConfigSchema.safeParse({ ...initial, connections: { usegpt: { unknown: true } } }).success).toBe(false);
   });
 
   it("rejects invalid tool names", () => {

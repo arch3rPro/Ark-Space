@@ -9,6 +9,8 @@ export const USEGPT_TUNNEL_ID_VARIABLE = "CONTROL_PLANE_TUNNEL_ID";
 const AbsolutePathSchema = z.string().max(4_096).refine(value => isAbsolute(value) && !/[\u0000-\u001f\u007f]/.test(value), "Use an absolute local data directory.");
 export const UseGptConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  libraryEnabled: z.boolean().optional(),
+  agentEnabled: z.boolean().optional(),
   tunnelId: z.string().regex(/^tunnel_[A-Za-z0-9_-]{8,128}$/).optional(),
   apiKeyRef: z.literal(`env:${USEGPT_API_KEY_VARIABLE}`).optional(),
   dataDir: AbsolutePathSchema.optional(),
@@ -139,13 +141,18 @@ const CapabilitySchema = z.enum([
   "monitor.runs", "monitor.run.get", "monitor.site.create", "monitor.site.list",
   "monitor.site.status", "monitor.site.update", "monitor.site.pause", "monitor.site.resume",
   "monitor.site.trigger", "monitor.site.delete", "monitor.site.checks", "monitor.site.check.get",
+] as const satisfies readonly Capability[]);
+// Persisted settings only. Tool registration is driven by the protocol schemas.
+const StoredToolIdSchema = z.enum([
+  ...CapabilitySchema.options,
+  "usegpt.agent.list", "usegpt.agent.dispatch", "usegpt.agent.runs", "usegpt.agent.status", "usegpt.agent.cancel", "usegpt.agent.continue",
   "usegpt.connection.status", "usegpt.task.start", "usegpt.task.get", "usegpt.task.list", "usegpt.task.wait", "usegpt.task.follow_up", "usegpt.task.cancel", "usegpt.artifact.get",
   "usegpt.project.create", "usegpt.project.list", "usegpt.project.get", "usegpt.project.archive", "usegpt.project.delete", "usegpt.project.restore", "usegpt.project.purge",
   "usegpt.task.create", "usegpt.task.complete", "usegpt.task.delete", "usegpt.task.restore", "usegpt.task.purge",
   "usegpt.artifact.publish_file", "usegpt.artifact.publish_inline", "usegpt.artifact.list", "usegpt.artifact.describe", "usegpt.artifact.read", "usegpt.artifact.delete",
   "usegpt.handoff.create", "usegpt.handoff.list", "usegpt.handoff.get", "usegpt.handoff.claim", "usegpt.handoff.complete", "usegpt.handoff.fail", "usegpt.handoff.cancel",
   "usegpt.storage.usage", "usegpt.delete.preview",
-] as const satisfies readonly Capability[]);
+] as const);
 
 const ToolNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 const CidrSchema = z.string().regex(/^[0-9a-fA-F:.]+\/\d{1,3}$/);
@@ -171,7 +178,7 @@ export const ArkSpaceConfigSchema = z
     setupLanguage: z.enum(["en", "zh"]).optional(),
     connections: z.object({ weknora: WeknoraConnectionSchema.optional(), nitter: NitterConnectionSchema.optional(), usegpt: UseGptConfigSchema.optional() }).strict().optional(),
     providerOrder: z.array(z.enum(PROVIDER_IDS)).min(1),
-    tools: z.partialRecord(CapabilitySchema, ToolConfigSchema).default({}),
+    tools: z.partialRecord(StoredToolIdSchema, ToolConfigSchema).default({}),
     localFetch: LocalFetchConfigSchema.default({ enabled: false, allowRanges: [], trustEnvProxy: false }),
     webResponseCache: WebResponseCacheConfigSchema.default({ ttlSeconds: 3_600, maxCount: 100, maxBytes: 10_000_000 }),
     execution: ExecutionConfigSchema.default({
