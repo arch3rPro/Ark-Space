@@ -29,7 +29,7 @@ ArkSpace 为 Coding Agent 提供聚焦的操作说明，而不是一个巨型 Pr
 
 ### 或者自行安装
 
-当前进度与验收门槛见 [Roadmap](ROADMAP.md)；0.3.0 发布详情和验收证据见[版本说明](release/0.3.0.md)。
+当前进度与验收门槛见 [Roadmap](ROADMAP.md)；0.4.0 发布详情和验收证据见[版本说明](release/0.4.0.md)。
 
 ```bash
 npm install --global @arkspace/cli@latest
@@ -46,7 +46,7 @@ arks web search "agent skills"
 
 > **不要在 Agent 对话中输入 API Key。** `arks setup` 使用隐藏终端输入，并将本地凭证与配置和状态分开存储。CI 与外部 Secret 管理仍可使用环境变量。
 
-Host 安装、验证、更新、卸载、MCP 和凭证细节见 [INSTALL.md](INSTALL.md)。CLI 更新器随 0.1.5 引入。请使用 `@latest` 安装已发布的 CLI，并运行 `arks --version` 确认版本为 `0.3.0`；Skills 需单独更新。
+Host 安装、验证、更新、卸载、MCP 和凭证细节见 [INSTALL.md](INSTALL.md)。CLI 更新器随 0.1.5 引入。请使用 `@latest` 安装已发布的 CLI，并运行 `arks --version` 确认版本为 `0.4.0`；Skills 需单独更新。
 
 ### 检查与更新已安装的 Skills
 
@@ -110,6 +110,7 @@ Agent Host
 
 - **稳定机器输出：** stdout 只输出一个 Protocol v1 JSON Envelope；诊断进入 stderr。
 - **凭证隔离：** Setup 在人类控制的终端完成，Config 与 State 仅保留引用和非敏感元数据。
+- **Web 路由** 默认按配置顺序搜索和远程抓取，首次成功即返回。开启[轮询](docs/capabilities.md#automatic-web-reads)后，搜索和抓取各自轮换首选 Provider。
 - **多 Key 管理：** 事务式轮询选择、Cooldown、Disable State 与分类 Fallback。
 - **真实的远程生命周期：** Timeout、Cancellation、Acceptance Unknown、Partial Output 与 Cleanup 是不同结果。
 - **资源所有权：** Browser Session 与 Monitor 绑定创建它们的凭证，重要副作用需要确认。
@@ -161,7 +162,7 @@ Protocol Schema 发布在 [`schemas/protocol/v1/`](schemas/protocol/v1/) 下。
 
 ## 版本状态与限制
 
-0.3.0 于 2026-12-01 正式发布。请运行 `npm install --global @arkspace/cli@latest` 安装，并用 `arks --version` 验证版本为 `0.3.0`。详情见 [0.3.0 版本说明](release/0.3.0.md) 与 [Roadmap](ROADMAP.md)。0.1.7 保留为历史对比基线；0.1.5 引入手动 CLI 更新器。
+运行 `npm install --global @arkspace/cli@0.4.0` 安装 ArkSpace 0.4.0，并用 `arks --version` 验证版本。详情见 [0.4.0 版本说明](release/0.4.0.md) 与 [Roadmap](ROADMAP.md)。0.1.7 保留为历史对比基线；0.1.5 引入手动 CLI 更新器。
 
 Setup 提供搜索引擎、社交媒体、知识库、语言设置和退出五个菜单项，管理 Exa、Tavily、Firecrawl、SearXNG、WeKnora 和 Nitter 六项服务。搜索顺序位于搜索引擎页的标签栏。Linux PTY 自动化覆盖源码和离线安装入口。交互、安全、引擎与呈现决策见 [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md)、[ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md)、[ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md) 和 [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md)。
 
@@ -169,7 +170,7 @@ Setup 提供搜索引擎、社交媒体、知识库、语言设置和退出五�
 
 Setup 与 `doctor` 共用本地就绪检查。停用或冷却中的凭据不参与调度。可用 `node dist/cli/main.js doctor --service <id> --json` 检查任意一项服务。单独配置连接也能通过对应检查。按 Esc 可取消联网验证。空配置首次打开 Setup 时会显示目标选择，默认选中取消，按 `g` 可重开。选择目标仅跳转页面。详见[安装与就绪检查](INSTALL.md#readiness-and-optional-live-tests)。
 
-**当前源码有不兼容变更。** 已发布的 0.3.0 包含 UseGPT。当前源码已移除其 ChatGPT 隧道、远程 HTTP 资料库和本地命令。`arks mcp serve` 默认通过本地 stdio 提供 42 个工具。已有文件、凭据和旧设置保留在原处。切换版本前请阅读[升级与回退说明](INSTALL.md#upgrading-from-usegpt)。
+**0.4.0 有不兼容变更。** 本版移除了 UseGPT 及其 ChatGPT 隧道、远程 HTTP 资料库和本地命令。`arks mcp serve` 默认通过本地 stdio 提供 42 个工具。已有文件、凭据和旧设置保留在原处。切换版本前请阅读[升级与回退说明](INSTALL.md#upgrading-from-usegpt)。
 
 当前限制：
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-This is the single entry point for current implementation progress, evidence boundaries, and the next acceptance gates. It is a status snapshot, not a delivery schedule. No dates or additional platform commitments are implied. See [0.2.0 release details](release/0.2.0.md) for the release-specific record; the [CHANGELOG](CHANGELOG.md) remains the change ledger.
+This is the single entry point for current implementation progress, evidence boundaries, and the next acceptance gates. It is a status snapshot, not a delivery schedule. No dates or additional platform commitments are implied. See [0.4.0 release details](release/0.4.0.md) for the release-specific record; the [CHANGELOG](CHANGELOG.md) remains the change ledger.
 
 ## Current state
 
@@ -9,7 +9,8 @@ This is the single entry point for current implementation progress, evidence bou
 - The nine canonical Skills are `askme`, `notes`, `web`, `research`, `browser`, `monitor`, `weknora`, `gh-repo`, and `x-search`.
 - Shared `arks` CLI / protocol boundaries for web retrieval, research, owned browser and monitor resources, managed WeKnora operations, and X reads through a user-owned Nitter endpoint.
 - Setup has five menu items (Search, Social media, Knowledge, Settings, Exit) and six services (four Web providers, WeKnora, Nitter). Search Order shares the Search strip. See [INSTALL](INSTALL.md).
-- [Version 0.3.0](release/0.3.0.md) shipped with UseGPT. The current checkout retires it and retains 42 local stdio tools. See [upgrade and rollback](INSTALL.md#upgrading-from-usegpt).
+- [Version 0.4.0](release/0.4.0.md) retires UseGPT and retains 42 local stdio tools. See [upgrade and rollback](INSTALL.md#upgrading-from-usegpt).
+- Automatic search and remote fetch support [optional Provider rotation](docs/capabilities.md#automatic-web-reads), separate starting positions and time budgets for safe fallback.
 
 ## Progress by area
 
@@ -26,8 +27,8 @@ This is the single entry point for current implementation progress, evidence bou
 
 ## Next acceptance gates
 
-1. Publication of 0.2.0 was separately authorized; its clean-commit release gate passed on preparation commit `65867ea`. Remaining qualification gates are independent and are not evidence of publication readiness or broader acceptance.
-2. Establish hosted cross-platform and installed-host evidence needed for support claims. The prior 0.1 release's post-publication qualification arrangement does not automatically waive 0.2.0 gates.
+1. Record candidate-specific results for the [release checks](docs/maintenance.md#package-and-release-gates), including installation from the exact archive.
+2. Track hosted cross-platform and installed-host evidence for each release.
 3. Perform credentialed real-service checks where applicable and report exact services and limits.
 4. Verify Skill discovery/activation with real target hosts; native-file storage is not host activation evidence.
 5. Keep replacement/cutover blocked until every [migration cutover gate](docs/migration.md#cutover-gates) is met, including concurrent durable state, platform installation/upgrade, exact-source plugin installation, and rollback.

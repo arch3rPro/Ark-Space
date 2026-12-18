@@ -28,14 +28,14 @@ An Agent performing the installation must:
 
 ## Install the CLI
 
-See the [Roadmap](ROADMAP.md) for current progress, and [0.3.0 release notes](release/0.3.0.md) for release evidence. Install the released CLI:
+See the [Roadmap](ROADMAP.md) for current progress, and [0.4.0 release notes](release/0.4.0.md) for release evidence. Install the released CLI:
 
 ```bash
 npm install --global @arkspace/cli@latest
 arks --version
 ```
 
-The expected installed version is `0.3.0`; confirm it with `arks --version`. Version 0.1.7 is the historical comparison baseline.
+The expected installed version is `0.4.0`. Confirm it with `arks --version`. Version 0.1.7 is the historical comparison baseline.
 
 ## Install the Skills
 
@@ -125,11 +125,13 @@ Enter the instance address (`http(s)://host[:port]`) and a masked API token. Eac
 
 ## Upgrading from UseGPT
 
-The published 0.3.0 CLI includes UseGPT. This checkout removes the Skill, commands, Hub, Worker, ChatGPT Tunnel and read-only HTTP library. Local MCP hosts can run `arks mcp serve` over stdio. ChatGPT loses the Tunnel path to all tools, and remote library clients lose `/mcp`. Existing library tokens grant no access to the remaining tools.
+The 0.3.0 CLI includes UseGPT. Version 0.4.0 removes the Skill, commands, Hub, Worker, ChatGPT Tunnel and read-only HTTP library. Local MCP hosts can run `arks mcp serve` over stdio. ChatGPT loses the Tunnel path to all tools, and remote library clients lose `/mcp`. Existing library tokens grant no access to the remaining tools.
 
 Before switching, finish pending work and stop any running UseGPT services using the previous installation. Check service managers and remove obsolete startup commands from your deployment. Retain the exact previous package and matching Skill for rollback. A development build can share the published version number and contain additional Agent features.
 
 Existing named files remain readable in their original folders. Keep the private library directory, databases, object store, credentials, grants, Agent history and configuration together in a protected backup. The CLI accepts known old connection and tool settings and preserves them during unrelated changes. New setups omit them. This upgrade performs no data migration or cleanup.
+
+Before enabling [round-robin routing](docs/capabilities.md#automatic-web-reads), keep a private backup of `config.json` and `state.json`. Older builds reject `webProviderStrategy` in configuration and `lastWebProvider` in state. To downgrade, stop all clients, back up both current files, then remove only those two top-level fields from the respective files. Preserve current resource ownership and credential references.
 
 To recover the original workflow, reinstall the saved package and matching Skill, then restore the previous host configuration and start only the services you need. For the published build, use the [0.3.0 instructions](release/0.3.0.md).
 
@@ -209,7 +211,7 @@ npx skills@latest list
 
 Installation is ready when:
 
-- `arks --version` reports `0.3.0` for this release;
+- `arks --version` reports `0.4.0` for this release;
 - the services needed by the selected Skills are locally ready (for Web operations, check the required Provider in `arks doctor --json`; connection-only source installations can use the service selector above);
 - the target Agent discovers the selected ArkSpace Skills.
 
@@ -224,7 +226,7 @@ Register MCP only for hosts that need it; Skills can execute `arks` directly.
 
 ## Update
 
-The manual npm updater shipped in 0.1.5. Update the CLI and Skills separately; after updating, `arks --version` should report `0.3.0`:
+The manual npm updater shipped in 0.1.5. Update the CLI and Skills separately; after updating, `arks --version` should report `0.4.0`:
 
 ```bash
 npm install --global @arkspace/cli@latest
@@ -255,7 +257,7 @@ arks --version
 arks update --check --json
 ```
 
-If the old version still runs, inspect shell command resolution and `npm root -g` for another installation. No source/link protection needs to be disabled. The unreleased source fix reads CLI/MCP versions from package metadata and adds a built-version packaging check so future releases cannot silently repeat this drift.
+If the old version still runs, inspect shell command resolution and `npm root -g` for another installation. No source/link protection needs to be disabled. Since 0.3.0, ArkSpace reads CLI/MCP versions from package metadata and adds a built-version packaging check so future releases cannot silently repeat this drift.
 
 ## Uninstall
 
@@ -291,7 +293,7 @@ A source checkout remains check-only; use the manual `@latest` npm install above
 
 ```bash
 npm pack --ignore-scripts --pack-destination /path/to/temporary-directory
-npm install --global --ignore-scripts /path/to/temporary-directory/arkspace-cli-0.3.0.tgz
+npm install --global --ignore-scripts /path/to/temporary-directory/arkspace-cli-0.4.0.tgz
 ```
 
-Synchronize the installed WeKnora Skill from the same checkout, preserving unrelated user files, and reload the Agent's Skills. This installs a local 0.3.0 source artifact without publishing; do not infer registry availability from its version string. Updating only the CLI or only the Skill leaves managed execution unavailable. Existing connection and credential files need no changes. Release and cross-platform qualification rules are documented in [Maintenance](docs/maintenance.md) and [Platform Support](docs/platform-support.md).
+Synchronize the installed WeKnora Skill from the same checkout, preserving unrelated user files, and reload the Agent's Skills. This installs a local 0.4.0 source artifact without publishing; do not infer registry availability from its version string. Updating only the CLI or only the Skill leaves managed execution unavailable. Existing connection and credential files need no changes. Release and cross-platform qualification rules are documented in [Maintenance](docs/maintenance.md) and [Platform Support](docs/platform-support.md).
