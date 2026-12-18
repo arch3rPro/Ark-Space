@@ -62,6 +62,15 @@ async function fixture(keyCounts = [1, 1, 1]) {
   return { ...context, calls, search, fetch };
 }
 
+function mockDeadlines() {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: 1_000 });
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+}
+
 describe("automatic web reads", () => {
   it("uses ordered first success and rotates only Exa keys by default", async () => {
     const f = await fixture([3, 5, 5]);
@@ -194,12 +203,7 @@ describe("automatic web reads", () => {
 
   it.each(["search", "fetch"] as const)("reserves part of the 15s %s deadline for healthy alternatives", async operation => {
     const f = await fixture();
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: 1_000 });
-    vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
-      const controller = new AbortController();
-      setTimeout(() => controller.abort(), ms);
-      return controller.signal;
-    });
+    mockDeadlines();
     let started!: () => void;
     const ready = new Promise<void>(resolve => { started = resolve; });
     let attempt!: AbortSignal;
@@ -211,12 +215,58 @@ describe("automatic web reads", () => {
     };
     const pending = f[operation]();
     await ready;
-    await vi.advanceTimersByTimeAsync(5_025);
-    if (!attempt.aborted) await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(attempt.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(attempt.aborted).toBe(true);
     expect(await pending).toMatchObject({ ok: true, provider: "tavily", attempts: [
       { provider: "exa", ok: false, errorKind: "network" }, { provider: "tavily", ok: true },
     ] });
     expect(f.calls).toEqual(["E", "T1"]);
-    expect(Date.now()).toBeLessThan(16_000);
+    expect(Date.now()).toBe(6_000);
+    const key = keyIdFor("exa", f.config.providers.exa!.keyRefs[0]!);
+    expect((await loadState(f.statePath)).providers.exa!.keys[key]!.status).toBe("enabled");
+  });
+
+  it.each(["cancelled", "timed out"] as const)("stops when the operation is %s", async reason => {
+    const f = await fixture();
+    mockDeadlines();
+    const controller = new AbortController();
+    if (reason === "timed out") f.config.providers.exa!.fallbackOn = [];
+    let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    f.providers.get("exa")!.search = async () => {
+      f.calls.push("E");
+      started();
+      return new Promise<never>(() => {});
+    };
+    const pending = f.search(undefined, controller.signal);
+    await ready;
+    if (reason === "cancelled") controller.abort();
+    else await vi.advanceTimersByTimeAsync(15_000);
+    expect(await pending).toMatchObject({
+      ok: false, error: { message: expect.stringContaining(reason), kind: "transient", retryable: false },
+      attempts: [{ provider: "exa", safeToRetry: false }],
+    });
+    expect(f.calls).toEqual(["E"]);
+  });
+
+  it("does not shorten the only healthy provider's budget or override a retry veto", async () => {
+    const f = await fixture();
+    mockDeadlines();
+    f.config.providers.tavily!.enabled = false;
+    const config = f.config.providers.firecrawl!;
+    await recordKeyResult(f.statePath, "firecrawl", keyIdFor("firecrawl", config.keyRefs[0]!), config,
+      { ok: false, kind: "quota" });
+    const budgets: number[] = [];
+    f.providers.get("exa")!.search = async ({ input }) => {
+      budgets.push(input.timeoutMs);
+      throw new ProviderError("fixture", { kind: "network", safeToRetry: false });
+    };
+    expect(await f.search()).toMatchObject({ ok: false, attempts: [{ provider: "exa", safeToRetry: false }] });
+    f.config.providers.tavily!.enabled = true;
+    expect(await f.search()).toMatchObject({ ok: false, attempts: [{ provider: "exa", safeToRetry: false }] });
+    expect(budgets).toEqual([15_000, 7_500]);
+    expect(f.calls).toEqual([]);
   });
 });

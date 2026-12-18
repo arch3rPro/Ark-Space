@@ -33,10 +33,10 @@ export async function executeWebSearch(
     ...(!input.provider && { automaticWebRead: "web.search" }),
     timeoutMs: input.timeoutMs,
     context,
-    invoke: (providerId, apiKey, baseUrl, signal) => {
+    invoke: (providerId, apiKey, baseUrl, signal, timeoutMs) => {
       const provider = context.providers.get(providerId);
       if (provider instanceof SearxngProvider) return undefined;
-      return provider?.search({ input, apiKey, baseUrl, signal });
+      return provider?.search({ input: { ...input, timeoutMs }, apiKey, baseUrl, signal });
     },
     invokeKeyless: (providerId, baseUrl, signal, allowRanges, timeoutMs) => {
       const provider = context.providers.get(providerId);

@@ -1,12 +1,18 @@
 import { ProviderError } from "../errors/provider-error.js";
 
 /** Return promptly when the caller aborts, even if the operation cannot cancel itself. */
-export async function awaitWithAbort<Data>(operation: Promise<Data>, signal: AbortSignal): Promise<Data> {
-  if (signal.aborted) throw abortedProviderError(signal);
+export async function awaitWithAbort<Data>(
+  operation: Promise<Data>,
+  signal: AbortSignal,
+  // Stateless reads can stop waiting immediately and classify their own attempt deadline.
+  readAbort?: () => ProviderError,
+): Promise<Data> {
+  const abortError = () => readAbort?.() ?? abortedProviderError(signal);
+  if (signal.aborted) throw abortError();
 
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(abortedProviderError(signal));
+    onAbort = () => reject(abortError());
     signal.addEventListener("abort", onAbort, { once: true });
   });
 
@@ -15,7 +21,7 @@ export async function awaitWithAbort<Data>(operation: Promise<Data>, signal: Abo
   } catch (error) {
     // Give providers whose abort handler performs bounded cleanup one turn to
     // report it, without allowing an uncooperative promise to hang forever.
-    if (signal.aborted) {
+    if (signal.aborted && !readAbort) {
       // ponytail: one short grace window for provider cleanup; a provider-specific
       // settlement hook can replace this if cleanup latency becomes measurable.
       let timer: ReturnType<typeof setTimeout> | undefined;

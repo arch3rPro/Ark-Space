@@ -29,9 +29,9 @@ export async function executeWebFetch(
     ...(!input.provider && { automaticWebRead: "web.fetch" }),
     timeoutMs: input.timeoutMs,
     context,
-    invoke: (providerId, apiKey, baseUrl, signal) => {
+    invoke: (providerId, apiKey, baseUrl, signal, timeoutMs) => {
       const provider = context.providers.get(providerId);
-      return provider?.fetch({ input, apiKey, baseUrl, signal });
+      return provider?.fetch({ input: { ...input, timeoutMs }, apiKey, baseUrl, signal });
     },
   });
 
