@@ -1,7 +1,5 @@
-import { executeUseGpt } from "../capabilities/usegpt.js";
 import { resolveArkSpacePaths, type ArkSpacePaths } from "../config/paths.js";
 import { X_CAPABILITIES } from "./x-schema.js";
-import { USEGPT_CAPABILITIES, useGptFailure, type UseGptCapability } from "./usegpt-schema.js";
 import type { Capability } from "./types.js";
 
 export const CAPABILITIES = [
@@ -10,7 +8,6 @@ export const CAPABILITIES = [
   "monitor.create", "monitor.list", "monitor.status", "monitor.update", "monitor.pause", "monitor.resume", "monitor.trigger", "monitor.delete", "monitor.runs", "monitor.run.get",
   "monitor.site.create", "monitor.site.list", "monitor.site.status", "monitor.site.update", "monitor.site.pause", "monitor.site.resume", "monitor.site.trigger", "monitor.site.delete", "monitor.site.checks", "monitor.site.check.get",
   ...X_CAPABILITIES,
-  ...USEGPT_CAPABILITIES,
 ] as const satisfies readonly Capability[];
 
 export interface InvokeOptions {
@@ -22,12 +19,7 @@ export interface InvokeOptions {
 }
 
 export async function invokeCapability(capability: Capability, request: unknown, options: InvokeOptions = {}): Promise<{ ok: boolean }> {
-  const paths = options.paths ?? resolveArkSpacePaths(capability.startsWith("weknora.") || capability.startsWith("usegpt.") || capability.startsWith("x.") ? options.originalEnvironment ?? options.environment : options.environment);
-  if (capability.startsWith("usegpt.")) {
-    if (!request || typeof request !== "object" || !("capability" in request) || request.capability !== capability) return useGptFailure(capability as UseGptCapability, "invalid-request", "UseGPT request capability must match the invoked capability.");
-    return executeUseGpt(request, paths, options.environment ?? options.originalEnvironment ?? process.env, options.signal);
-  }
-  // Local Hub operations do not need the network providers or their schemas.
+  const paths = options.paths ?? resolveArkSpacePaths(capability.startsWith("weknora.") || capability.startsWith("x.") ? options.originalEnvironment ?? options.environment : options.environment);
   const { invokeProvider } = await import("./invoke-provider.js");
   return invokeProvider(capability, request, paths, options);
 }

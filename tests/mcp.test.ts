@@ -21,8 +21,15 @@ describe("MCP stdio transport", () => {
     }
   });
 
-  it("exposes the native ChatGPT file publish tool contract", () => {
-    expect(createMcpServer().toolInputSchemaJson("usegpt_artifact_publish_file")).toBeDefined();
+  it("keeps archived tools and their aliases out of discovery", () => {
+    const config = defaultConfig();
+    config.tools["usegpt.artifact.publish_file"] = { enabled: true, mcpName: "web_search" };
+    config.tools["usegpt.agent.dispatch"] = { mcpName: "archived_agent" };
+    const server = createMcpServer(config);
+    expect(server.toolInputSchemaJson("web_search")).toBeDefined();
+    expect(server.toolInputSchemaJson("archived_agent")).toBeUndefined();
+    expect(server.toolInputSchemaJson("usegpt_artifact_publish_file")).toBeUndefined();
+    expect(CAPABILITIES).toHaveLength(42);
   });
 
   it("uses the installed manifest version and returns structured Protocol envelopes over stdio", async () => {
@@ -58,8 +65,8 @@ describe("MCP stdio transport", () => {
       send(child, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
       const listed = await waitFor(messages, 2);
       const result = listed.result as { tools: Array<{ name: string; _meta?: Record<string, unknown>; annotations?: Record<string, unknown> }> };
-      expect(result.tools.find(tool => tool.name === "usegpt_artifact_publish_file")).toMatchObject({ title: "保存附件到 ArkSpace", description: expect.stringContaining("本地资源库"), _meta: { "openai/fileParams": ["file"] }, annotations: { readOnlyHint: false, openWorldHint: true } });
-      expect(result.tools.find(tool => tool.name === "usegpt_artifact_publish_inline")).toMatchObject({ title: "保存文字到 ArkSpace", description: expect.stringContaining("本地资源库") });
+      expect(result.tools.map(tool => tool.name).sort()).toEqual(CAPABILITIES.map(id => id.replaceAll(".", "_")).sort());
+      expect(result.tools.every(tool => !tool._meta?.["openai/fileParams"])).toBe(true);
       expect(result.tools.map((tool) => tool.name)).toContain("browser_interact");
       expect(result.tools.map((tool) => tool.name)).toContain("monitor_create");
 
@@ -72,7 +79,7 @@ describe("MCP stdio transport", () => {
       send(child, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "usegpt_artifact_publish_file", arguments: { projectId: "project_test", name: "data.csv", file: "https://example.com/private?cookie=secret" } } });
       const rejected = await waitFor(messages, 4);
       expect(JSON.stringify(rejected)).not.toContain("cookie=secret");
-      expect(rejected).toHaveProperty("result.isError", true);
+      expect(rejected).toHaveProperty("error.code", -32602);
     } finally {
       if (child.exitCode === null && child.signalCode === null) {
         const closed = new Promise(resolveClose => child.once("close", resolveClose));
@@ -82,7 +89,7 @@ describe("MCP stdio transport", () => {
     }
   });
 
-  it("cancels Provider I/O and remains responsive after an MCP cancellation notification", async () => {
+  it.each(["notification", "EOF"])("cancels Provider I/O on MCP %s", async mode => {
     const home = await mkdtemp(join(tmpdir(), "arkspace-mcp-cancel-"));
     directories.push(home);
     const config = defaultConfig();
@@ -107,13 +114,21 @@ describe("MCP stdio transport", () => {
     send(child, { jsonrpc: "2.0", method: "notifications/initialized" });
     send(child, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "web_search", arguments: { query: "cancel this request", provider: "tavily", timeoutMs: 60_000 } } });
     await submitted;
-    send(child, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 2, reason: "test" } });
-    send(child, { jsonrpc: "2.0", id: 3, method: "ping", params: {} });
-    await within(cancelled, 5_000, "Provider I/O was not aborted.");
-    expect(await waitFor(messages, 3)).toMatchObject({ result: {} });
-    child.kill("SIGTERM");
-    await new Promise((resolvePromise) => child.once("close", resolvePromise));
-    await new Promise<void>((resolvePromise) => fixture.close(() => resolvePromise()));
+    const closed = new Promise<void>(resolveClose => child.once("close", () => resolveClose()));
+    try {
+      if (mode === "EOF") child.stdin.end();
+      else send(child, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 2, reason: "test" } });
+      await within(cancelled, 3_000, "Provider I/O was not aborted.");
+      if (mode === "EOF") await within(closed, 1_000, "The stdio server did not exit.");
+      else {
+        send(child, { jsonrpc: "2.0", id: 3, method: "ping", params: {} });
+        expect(await waitFor(messages, 3)).toMatchObject({ result: {} });
+      }
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+      await closed;
+      await new Promise<void>((resolvePromise) => fixture.close(() => resolvePromise()));
+    }
   });
 });
 

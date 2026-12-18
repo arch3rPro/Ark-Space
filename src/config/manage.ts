@@ -6,7 +6,7 @@ import { searxngInstanceIdFor } from "../providers/searxng-pool.js";
 import type { ArkSpaceState } from "../state/schema.js";
 import { loadCredentialStore as readCredentialStore, validateCredentialValue } from "./credentials.js";
 import type { ArkSpacePaths } from "./paths.js";
-import { ArkSpaceConfigSchema, SearxngInstanceSchema, WeknoraConnectionSchema, WEKNORA_MANAGED_KEY_REF, NitterConnectionSchema, NITTER_MANAGED_KEY_REF, USEGPT_API_KEY_VARIABLE, defaultConfig, getSearxngConfig, type ArkSpaceConfig, type SetupLanguage, type WeknoraConnection } from "./schema.js";
+import { ArkSpaceConfigSchema, SearxngInstanceSchema, WeknoraConnectionSchema, WEKNORA_MANAGED_KEY_REF, NitterConnectionSchema, NITTER_MANAGED_KEY_REF, defaultConfig, getSearxngConfig, type ArkSpaceConfig, type SetupLanguage, type WeknoraConnection } from "./schema.js";
 import { resolveWeknoraConnection, weknoraTransportWarnings } from "./weknora.js";
 import { nitterTransportWarnings, resolveNitterConnection } from "./nitter.js";
 
@@ -403,27 +403,13 @@ export async function removeNitterConnection(paths: ArkSpacePaths): Promise<void
 }
 
 /** Singleton credentials use the same lock order and sharing guards as Provider keys. */
-export async function saveUseGptKey(paths: ArkSpacePaths, secret: string, replaceSavedKey: boolean, environment: NodeJS.ProcessEnv): Promise<void> {
-  const value = secretValue(secret);
+export async function removeConnectionKey(paths: ArkSpacePaths, connection: "weknora" | "nitter", environment: NodeJS.ProcessEnv): Promise<void> {
   await locked(paths, async () => {
     const config = await configFor(paths);
-    const reference = `env:${USEGPT_API_KEY_VARIABLE}`;
-    if (Object.hasOwn(environment, USEGPT_API_KEY_VARIABLE)) fail("The selected reference is environment-managed; change it externally.");
-    if (references(config, reference) > (config.connections?.usegpt?.apiKeyRef === reference ? 1 : 0)) fail("The selected reference is shared; unlink other uses before replacing its credential.");
-    const store = await loadCredentialStore(paths.credentials);
-    if (Object.hasOwn(store.values, USEGPT_API_KEY_VARIABLE) && !replaceSavedKey) fail("An existing credential requires explicit replacement consent; refresh setup.");
-    store.values[USEGPT_API_KEY_VARIABLE] = value;
-    await writeJsonAtomic(paths.credentials, store);
-  });
-}
-
-export async function removeConnectionKey(paths: ArkSpacePaths, connection: "weknora" | "nitter" | "usegpt", environment: NodeJS.ProcessEnv): Promise<void> {
-  await locked(paths, async () => {
-    const config = await configFor(paths);
-    const reference = connection === "weknora" ? WEKNORA_MANAGED_KEY_REF : connection === "nitter" ? NITTER_MANAGED_KEY_REF : `env:${USEGPT_API_KEY_VARIABLE}`;
+    const reference = connection === "weknora" ? WEKNORA_MANAGED_KEY_REF : NITTER_MANAGED_KEY_REF;
     const variable = reference.slice(4);
     const external = connection === "weknora" ? [variable, "WEKNORA_BASE_URL", "WEKNORA_API_KEY"]
-      : connection === "nitter" ? [variable, "NITTER_BASE_URL", "NITTER_API_TOKEN"] : [variable];
+      : [variable, "NITTER_BASE_URL", "NITTER_API_TOKEN"];
     if (external.some(name => Object.hasOwn(environment, name))) fail("The selected reference is environment-managed; change it externally.");
     if (references(config, reference) > (config.connections?.[connection]?.apiKeyRef === reference ? 1 : 0)) fail("The selected reference is shared; unlink other uses before removing its credential.");
     const store = await loadCredentialStore(paths.credentials);

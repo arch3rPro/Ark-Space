@@ -16,6 +16,22 @@ afterEach(async () => {
 });
 
 describe("built arks entry point", () => {
+  it("rejects retired commands and transports before touching configuration", async () => {
+    const home = await mkdtemp(join(tmpdir(), "arks-retired-")); directories.push(home);
+    const env = { ARKSPACE_HOME: home };
+    for (const args of [["usegpt", "diagnose"], ["setup", "usegpt", "--start"], ["mcp", "serve", "--chatgpt"], ["mcp", "serve", "--transport", "http"]]) {
+      const result = await runCli(args, env);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toMatch(/retired|unknown option/i);
+      expect(result.stdout).toBe("");
+    }
+    const capability = "usegpt.artifact.read";
+    const failed = await runCli(["invoke", capability, "--input", "-"], env);
+    expect(failed.code).toBe(1);
+    expect(JSON.parse(failed.stdout)).toMatchObject({ protocolVersion: 1, ok: false, capability, error: { kind: "invalid-request" } });
+    await expect(readFile(join(home, "config.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("validates setup --lang before mutation and keeps override ephemeral", async () => {
     const home = await mkdtemp(join(tmpdir(), "arks-language-cli-")); directories.push(home);
     const invalid = await runCli(["setup", "exa", "--lang", "fr"], { ARKSPACE_HOME: home });

@@ -3,26 +3,22 @@ import { BlockList, isIP } from "node:net";
 import { isAbsolute } from "node:path";
 
 import { FAILURE_KINDS, PROVIDER_IDS, type Capability, type ProviderId } from "../protocol/types.js";
-export const USEGPT_TOKEN_VARIABLE = "ARKSPACE_USEGPT_TOKEN";
-export const USEGPT_API_KEY_VARIABLE = "CONTROL_PLANE_API_KEY";
-export const USEGPT_TUNNEL_ID_VARIABLE = "CONTROL_PLANE_TUNNEL_ID";
 const AbsolutePathSchema = z.string().max(4_096).refine(value => isAbsolute(value) && !/[\u0000-\u001f\u007f]/.test(value), "Use an absolute local data directory.");
-export const UseGptConfigSchema = z.object({
-  enabled: z.boolean().default(true),
+// Validate old configuration for round trips without loading a service or resolving keys.
+const ArchivedConnectionSchema = z.object({
+  enabled: z.boolean().optional(),
   libraryEnabled: z.boolean().optional(),
   agentEnabled: z.boolean().optional(),
   tunnelId: z.string().regex(/^tunnel_[A-Za-z0-9_-]{8,128}$/).optional(),
-  apiKeyRef: z.literal(`env:${USEGPT_API_KEY_VARIABLE}`).optional(),
+  apiKeyRef: z.literal("env:CONTROL_PLANE_API_KEY").optional(),
   dataDir: AbsolutePathSchema.optional(),
   saveDirectory: AbsolutePathSchema.optional(),
-  // Legacy CDP fields are load-compatible only and are not used by the new Hub.
   cdpUrl: z.string().max(256).refine(isLoopbackEndpoint, "Use a loopback HTTP origin, e.g. http://127.0.0.1:9222").optional(),
   serviceUrl: z.string().max(256).refine(isLoopbackEndpoint, "Use a loopback HTTP origin (or an SSH local forward)").optional(),
-  tokenRef: z.literal(`env:${USEGPT_TOKEN_VARIABLE}`).optional(),
+  tokenRef: z.literal("env:ARKSPACE_USEGPT_TOKEN").optional(),
 }).strict();
-export type UseGptConfig = z.infer<typeof UseGptConfigSchema>;
 
-export function isLoopbackEndpoint(value: string): boolean {
+function isLoopbackEndpoint(value: string): boolean {
   try {
     const url = new URL(value);
     return url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname) &&
@@ -176,7 +172,7 @@ export const ArkSpaceConfigSchema = z
   .object({
     version: z.literal(1),
     setupLanguage: z.enum(["en", "zh"]).optional(),
-    connections: z.object({ weknora: WeknoraConnectionSchema.optional(), nitter: NitterConnectionSchema.optional(), usegpt: UseGptConfigSchema.optional() }).strict().optional(),
+    connections: z.object({ weknora: WeknoraConnectionSchema.optional(), nitter: NitterConnectionSchema.optional(), usegpt: ArchivedConnectionSchema.optional() }).strict().optional(),
     providerOrder: z.array(z.enum(PROVIDER_IDS)).min(1),
     tools: z.partialRecord(StoredToolIdSchema, ToolConfigSchema).default({}),
     localFetch: LocalFetchConfigSchema.default({ enabled: false, allowRanges: [], trustEnvProxy: false }),
