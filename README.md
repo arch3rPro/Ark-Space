@@ -15,7 +15,7 @@
 
 **Reusable Agent Skills for web evidence, cited research, browser work, and monitoring—backed by one secure local execution boundary when shared Provider access is required.**
 
-ArkSpace gives coding Agents focused operating instructions instead of one oversized prompt. The current repository includes ten canonical Skills and the `arks` CLI, which coordinates Provider credentials, multiple-key rotation, fallback, owned remote resources, and machine-readable results.
+ArkSpace gives coding Agents focused operating instructions instead of one oversized prompt. The current repository includes nine canonical Skills and the `arks` CLI, which coordinates Provider credentials, multiple-key rotation, fallback, owned remote resources, and machine-readable results.
 
 ## Start in two minutes
 
@@ -71,7 +71,6 @@ These commands apply to Skills tracked by the installer, not just ArkSpace. Back
 | [`monitor`](skills/monitor/SKILL.md) | Manage recurring searches and site-change checks beyond the current session. |
 | [`weknora`](skills/weknora/SKILL.md) | Search, import, and answer questions over a WeKnora knowledge base through its REST API. |
 | [`x-search`](skills/x-search/SKILL.md) | Read X posts, threads, profiles and timelines through your own Nitter instance. |
-| [`usegpt`](skills/usegpt/SKILL.md) | Save ChatGPT reports and attachments by name in a local folder selected in `arks setup usegpt`. Set the default storage location in `arks setup usegpt` and ask ChatGPT to save to a subfolder such as `docs/research`. Remote agents can find and read saved text through the optional read-only HTTP MCP endpoint. |
 | [`gh-repo`](skills/gh-repo/SKILL.md) | Analyze GitHub project architecture, maturity, and borrowing tradeoffs with revision-pinned source evidence; inspect supporting issues/PRs. |
 
 `notes` is guidance plus one Skill-local lint script: drafting needs no tools, and only the lint step needs Node.js 20+. It needs no `arks` CLI, network, credentials, or sibling Skills, and works with any delivery target (local directory, Obsidian, WeKnora); it skips linking and indexing when the target lacks them.
@@ -163,17 +162,17 @@ The local credential file contains plaintext secrets and is not an operating-sys
 
 Version 0.3.0 was released on 2026-12-01. Install with `npm install --global @arkspace/cli@latest` and verify the installed version with `arks --version` (expected: `0.3.0`). See [0.3.0 release notes](release/0.3.0.md) and the [Roadmap](ROADMAP.md). Version 0.1.7 remains the historical comparison baseline; 0.1.5 introduced the manual CLI updater.
 
-Setup currently has six menu entries: Search, Social media, Knowledge, Tools, Settings, and Exit. It manages seven service contexts: four Web providers (Exa, Tavily, Firecrawl, SearXNG), WeKnora, UseGPT, and Nitter. Search Order is a pseudo-context on the Search strip, not an eighth service. Automated Linux PTY coverage does not establish human usability, live-service behavior, or hosted Windows/macOS terminal qualification. See [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md), [ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md), [ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md), and [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md) for the interaction, security, engine, and presentation decisions.
+Setup has five menu entries including Search, Social media, Knowledge, Settings, and Exit. It manages six services across four Web providers (Exa, Tavily, Firecrawl, SearXNG), WeKnora, and Nitter. Search Order shares the Search tab strip. Linux PTY tests cover the source and offline installation. See [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md), [ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md), [ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md), and [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md) for the interaction, security, engine, and presentation decisions.
 
 Build the checkout as described in [INSTALL.md](INSTALL.md#source-development), then run `node dist/cli/main.js setup` (or append `exa`, `tavily`, `firecrawl`, or `searxng`) without replacing your global installation. Existing credential preview, environment precedence, ownership guards, narrow per-instance CIDR consent, live-test consent, cancellation, and terminal restoration remain as specified in the setup contract.
 
-Current source also shares local readiness between Setup and `doctor`, excludes disabled/cooling credentials from scheduling readiness, and supports `node dist/cli/main.js doctor --service <id> --json` for any of the seven services. Connection-only installations can pass their own readiness check. These are local checks, not live validation; UseGPT additionally checks its local Hub/Tunnel processes. Esc cancels active connection verification or service-command waits, and interrupted service changes require a status recheck. These additions have not been published; see [installation and readiness](INSTALL.md#readiness-and-optional-live-tests). Empty standalone setup also offers a Cancel-default goal chooser (`g` reopens it); service pages explain capability coverage and the next step. Goal selection only navigates and does not configure or contact a service.
+Setup and `doctor` share local readiness checks. Disabled or cooling credentials are excluded from scheduling. Run `node dist/cli/main.js doctor --service <id> --json` for any of the six services. A connection can be ready independently of Web providers. Esc cancels live connection verification. With an empty configuration, Setup offers a goal chooser with Cancel selected. Press `g` to reopen it. Selecting a goal only navigates to a page. See [installation and readiness](INSTALL.md#readiness-and-optional-live-tests).
 
-The current source also checks the official UseGPT Tunnel client before starting. If it is missing on Linux x64/ARM64, selecting Tunnel in Setup offers a Cancel-default, SHA-256-verified installation of pinned v0.0.21 and then starts the service. macOS uses the official Homebrew tap; other platforms receive manual instructions. Opening Setup stays offline. See [Tunnel client preparation](INSTALL.md#usegpt-tunnel-client-current-source).
+**Breaking change in this checkout.** The published 0.3.0 package includes UseGPT. This source removes its ChatGPT Tunnel, remote HTTP library and local commands. `arks mcp serve` offers 42 tools by default over local stdio. Existing files, credentials and archived settings remain in place. Review [upgrade and rollback](INSTALL.md#upgrading-from-usegpt) before switching builds.
 
 Current limits:
 
-- Node.js 22.19.0 or newer and a local host with shell, network, and persistent user storage are required. UseGPT Artifact Hub storage uses unflagged `node:sqlite`.
+- Node.js 22.19.0 or newer and a local host with shell, network, and persistent user storage are required.
 - Exa, Tavily, and Firecrawl operations require the applicable account and may incur Provider charges; SearXNG search instead requires an explicitly configured instance.
 - Keyless Exa MCP access and Tavily/Firecrawl OAuth are research topics, not implemented authentication backends.
 - Current progress and remaining acceptance gates are tracked in the [Roadmap](ROADMAP.md); historical migration backlog entries are not current implementation status.

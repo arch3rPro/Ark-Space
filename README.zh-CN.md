@@ -15,7 +15,7 @@
 
 **面向 Web 证据、引用研究、浏览器操作与监控的可复用 Agent Skills；只有在需要共享 Provider 执行时，才通过统一且安全的本地边界运行。**
 
-ArkSpace 为 Coding Agent 提供聚焦的操作说明，而不是一个巨型 Prompt。当前仓库包含十个 canonical Skills 与 `arks` CLI；CLI 负责协调 Provider 凭证、多 Key 轮询、fallback、远程资源所有权和机器可读结果。
+ArkSpace 为 Coding Agent 提供聚焦的操作说明，而不是一个巨型 Prompt。当前仓库包含九个 canonical Skills 与 `arks` CLI；CLI 负责协调 Provider 凭证、多 Key 轮询、fallback、远程资源所有权和机器可读结果。
 
 ## 两分钟开始使用
 
@@ -71,7 +71,6 @@ npx skills@latest update  # 手动更新已安装的技能
 | [`monitor`](skills/monitor/SKILL.md) | 管理跨越当前 Session 的周期搜索与站点变化检查。 |
 | [`weknora`](skills/weknora/SKILL.md) | 通过 REST API 检索、导入 WeKnora 知识库并基于其文档回答问题。 |
 | [`x-search`](skills/x-search/SKILL.md) | 通过你自己的 Nitter 实例读取 X 的帖子、对话串、资料和时间线。 |
-| [`usegpt`](skills/usegpt/SKILL.md) | 将 ChatGPT 报告和附件按原名保存到本机。在 `arks setup usegpt` 设置默认存储位置，保存时可在对话中指定 `docs/research` 等子目录。其他主机的 Agent 可通过可选的只读 HTTP MCP 服务查找和读取已保存的文本。 |
 | [`gh-repo`](skills/gh-repo/SKILL.md) | 基于固定 revision 的源码证据分析 GitHub 项目架构、成熟度与借鉴取舍，并读取相关 issue/PR。 |
 
 `notes` 是指导加一个 Skill 本地 lint 脚本：起草不需要工具，仅 lint 步骤需要 Node.js 20+；不需要 `arks` CLI、网络、凭证或兄弟 Skills，可交付到任意目标（本地目录、Obsidian、WeKnora），目标不支持链接或索引时跳过。
@@ -164,17 +163,17 @@ Protocol Schema 发布在 [`schemas/protocol/v1/`](schemas/protocol/v1/) 下。
 
 0.3.0 于 2026-12-01 正式发布。请运行 `npm install --global @arkspace/cli@latest` 安装，并用 `arks --version` 验证版本为 `0.3.0`。详情见 [0.3.0 版本说明](release/0.3.0.md) 与 [Roadmap](ROADMAP.md)。0.1.7 保留为历史对比基线；0.1.5 引入手动 CLI 更新器。
 
-Setup 当前有六个菜单项：Search、Social media、Knowledge、Tools、Settings、Exit。它管理七个服务上下文：四个 Web Provider（Exa、Tavily、Firecrawl、SearXNG）、WeKnora、UseGPT 和 Nitter。Search 页面上的 Order 是伪上下文，不是第八个服务。Linux 自动 PTY 覆盖不等于真人易用性、真实服务行为或托管 Windows/macOS 终端验收。交互、安全、引擎与呈现决策见 [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md)、[ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md)、[ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md) 和 [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md)。
+Setup 提供搜索引擎、社交媒体、知识库、语言设置和退出五个菜单项，管理 Exa、Tavily、Firecrawl、SearXNG、WeKnora 和 Nitter 六项服务。搜索顺序位于搜索引擎页的标签栏。Linux PTY 自动化覆盖源码和离线安装入口。交互、安全、引擎与呈现决策见 [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md)、[ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md)、[ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md) 和 [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md)。
 
 按照 [INSTALL.md](INSTALL.md#source-development) 构建当前源码，然后运行 `node dist/cli/main.js setup`（或附加 `exa`、`tavily`、`firecrawl`、`searxng`），无需替换全局安装。密钥预览、环境变量优先级、所有权保护、SearXNG 每实例窄 CIDR 授权、联网测试同意、取消与终端恢复等既有保障继续有效；真人易用性、真实服务和 Windows/macOS 终端仍未验收。
 
-当前源码还统一了 Setup 与 `doctor` 的本地就绪判断：停用或冷却中的凭据不计入可调度状态，并支持用 `node dist/cli/main.js doctor --service <id> --json` 检查七种服务中的任意一种。只配置独立连接也能通过对应检查。这些检查只提供本地证据，不代表联网验证成功；UseGPT 还会检查本地 Hub/Tunnel 进程。Esc 可取消正在进行的连接验证或服务命令等待；服务变更被中断后需要重新检查状态。这些新增行为尚未发布，见[安装与就绪检查](INSTALL.md#readiness-and-optional-live-tests)。空配置首次打开独立 setup 时，还会显示默认取消的目标选择（可按 `g` 重开）；服务页会说明能力覆盖和下一步。选择目标仅跳转页面，不会配置或访问服务。
+Setup 与 `doctor` 共用本地就绪检查。停用或冷却中的凭据不参与调度。可用 `node dist/cli/main.js doctor --service <id> --json` 检查任意一项服务。单独配置连接也能通过对应检查。按 Esc 可取消联网验证。空配置首次打开 Setup 时会显示目标选择，默认选中取消，按 `g` 可重开。选择目标仅跳转页面。详见[安装与就绪检查](INSTALL.md#readiness-and-optional-live-tests)。
 
-当前源码还会在启动前检查 UseGPT 官方 Tunnel 客户端。Linux x64/ARM64 缺少客户端时，在 Setup 选择 Tunnel 会弹出默认取消的安装确认；确认后下载固定的 v0.0.21、校验 SHA-256 并继续启动。macOS 使用官方 Homebrew tap，其他平台显示手动安装指引。打开 Setup 仍保持离线。见 [Tunnel 客户端准备](INSTALL.md#usegpt-tunnel-client-current-source)。
+**当前源码有不兼容变更。** 已发布的 0.3.0 包含 UseGPT。当前源码已移除其 ChatGPT 隧道、远程 HTTP 资料库和本地命令。`arks mcp serve` 默认通过本地 stdio 提供 42 个工具。已有文件、凭据和旧设置保留在原处。切换版本前请阅读[升级与回退说明](INSTALL.md#upgrading-from-usegpt)。
 
 当前限制：
 
-- Node.js 22.19.0 或更高版本，以及具备 Shell、网络和持久用户存储的本地 Host 是必需的。UseGPT Artifact Hub 存储使用无需标志的 `node:sqlite`。
+- Node.js 22.19.0 或更高版本，以及具备 Shell、网络和持久用户存储的本地 Host 是必需的。
 - Exa、Tavily、Firecrawl 操作需要对应账号，并可能产生 Provider 费用；SearXNG 搜索则需要显式配置实例。
 - 免 Key 的 Exa MCP 接入与 Tavily/Firecrawl OAuth 仅为研究主题，尚未实现为认证后端。
 - 当前进度与剩余验收门槛见 [Roadmap](ROADMAP.md)；历史迁移待办不代表当前功能尚未实现。
