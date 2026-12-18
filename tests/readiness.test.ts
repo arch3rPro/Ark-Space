@@ -1,19 +1,16 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { resolveArkSpacePaths } from "../src/config/paths.js";
 import { initializeConfig, loadConfig } from "../src/config/store.js";
 import { addSetupKey, getSetupSnapshot, saveNitterConnection, saveWeknoraConnection, setSetupKeyEnabled } from "../src/config/manage.js";
 import { keyIdFor, recordKeyResult } from "../src/key-pool/key-pool.js";
-import { saveUseGptConfig } from "../src/config/usegpt.js";
-import { storeCredential } from "../src/config/credentials.js";
 import { inspectReadiness, providerReadiness } from "../src/diagnostics/readiness.js";
 import { getConnections } from "../src/diagnostics/services.js";
 import { initialState, reduce } from "../src/tui/controller.js";
 import { pageLines } from "../src/tui/view.js";
 
-vi.mock("../src/usegpt/daemon.js", () => ({ defaultDaemonDataDir: () => "/unused-readiness-fixture", daemonStatus: async () => ({ running: true }) }));
 const homes: string[] = [];
 afterEach(async () => { await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true }))); });
 async function fixture() {
@@ -84,15 +81,11 @@ it("rejects a short managed Nitter token consistently with the runtime resolver"
   expect((await inspectReadiness(paths, {}, "nitter")).ok).toBe(false);
 });
 
-it("UseGPT readiness needs complete configuration and both local processes", async () => {
+it("reports only the six active setup services", async () => {
   const paths = await fixture();
-  const dataDir = join(paths.home, "data");
-  await saveUseGptConfig(paths, { enabled: true, tunnelId: "tunnel_fixture_12345678", dataDir, apiKeyRef: "env:CONTROL_PLANE_API_KEY" });
-  await storeCredential(paths.credentials, "CONTROL_PLANE_API_KEY", "fixture-usegpt-key");
-  expect((await inspectReadiness(paths, {}, "usegpt")).ok).toBe(false);
-  await mkdir(join(dataDir, ".tunnel"), { recursive: true });
-  await writeFile(join(dataDir, ".tunnel", "tunnel.json"), JSON.stringify({ pid: process.pid }));
-  expect((await inspectReadiness(paths, {}, "usegpt")).ok).toBe(true);
+  const report = await inspectReadiness(paths, {});
+  expect(report.checks.filter(check => check.name !== "config")).toHaveLength(6);
+  expect(JSON.stringify(report)).not.toMatch(/usegpt|tunnel/i);
 });
 
 it("keeps SearXNG edit/remove inert when the shared provider snapshot is unreadable", () => {

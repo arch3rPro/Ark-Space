@@ -70,7 +70,7 @@ function target(config: ArkSpaceConfig, provider: KeyedProvider, reference: stri
   return entry;
 }
 function references(config: ArkSpaceConfig, reference: string): number {
-  return (config.connections?.usegpt?.apiKeyRef === reference ? 1 : 0) +
+  return (config.connections?.usegpt?.apiKeyRef === reference || config.connections?.usegpt?.tokenRef === reference ? 1 : 0) +
     (config.connections?.weknora?.apiKeyRef === reference ? 1 : 0) +
     (config.connections?.nitter?.apiKeyRef === reference ? 1 : 0) +
     Object.values(config.providers).reduce((count, entry) => count + (entry?.keyRefs.filter(ref => ref === reference).length ?? 0), 0);
@@ -111,7 +111,7 @@ export async function getSetupSnapshot(paths: ArkSpacePaths, environment: NodeJS
             ...(metadata?.lastFailure && !expired ? { healthReason: metadata.lastFailure === "operator-disabled" ? "operator-disabled" as const : FAILURE_KINDS.includes(metadata.lastFailure as FailureKind) ? metadata.lastFailure as FailureKind : "unknown" as const } : {}),
             ...(!expired && (metadata?.status === "cooldown" || metadata?.status === "exhausted") ? { cooldownRemainingMs: Math.max(0, (metadata.cooldownUntil ?? 0) - Date.now()) } : {}),
             sharedProviders: PROVIDER_IDS.filter(other => other !== id && config.providers[other]?.keyRefs.some(ref => ref === reference)),
-            sharedConnections: (["weknora", "nitter", "usegpt"] as const).filter(id => config.connections?.[id]?.apiKeyRef === reference),
+            sharedConnections: (["weknora", "nitter", "usegpt"] as const).filter(id => config.connections?.[id]?.apiKeyRef === reference || (id === "usegpt" && config.connections?.usegpt?.tokenRef === reference)),
             ownedResourceTypes: {
               browserSessions: Object.values(state.resources.browserSessions).filter(owner => owner.provider === id && owner.keyId === keyId).length,
               monitors: Object.values(state.resources.monitors).filter(owner => owner.provider === id && owner.keyId === keyId).length,

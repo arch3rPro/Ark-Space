@@ -13,7 +13,7 @@ function configured(): State {
 }
 const success: ConnectionVerification = { status: "success", detail: "tools/200", checkedAt: new Date(2026, 1, 2, 12, 34, 56).getTime() };
 const finish = (state: State, result = success) => reduce(state, { type: "connectionVerifyResult", connection: "nitter", result }).state;
-const refresh = (state: State, values: Partial<State> = {}) => reduce(state, { type: "connData", weknora: state.weknora, nitter: state.nitter, usegpt: state.usegpt, ...values }).state;
+const refresh = (state: State, values: Partial<State> = {}) => reduce(state, { type: "connData", weknora: state.weknora, nitter: state.nitter, ...values }).state;
 
 it("shows progress and Esc on the connection page while clearing global notices", () => {
   const busy = reduce(configured(), { type: "serviceBusy", on: true }).state;

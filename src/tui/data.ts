@@ -4,7 +4,6 @@
  */
 import { loadCredentialStore, validateCredentialValue } from "../config/credentials.js";
 import { getSetupSnapshot, getWeknoraConnectionSnapshot, getNitterConnectionSnapshot } from "../config/manage.js";
-import { USEGPT_API_KEY_VARIABLE } from "../config/schema.js";
 import type { ArkSpacePaths } from "../config/paths.js";
 import type { PreviewSource } from "./controller.js";
 
@@ -29,8 +28,6 @@ export async function loadPreview(
   } else if (providerId === "nitter") {
     const n = await getNitterConnectionSnapshot(paths, environment);
     if (reference !== (n?.source === "environment" ? "env:NITTER_API_TOKEN" : "env:ARKSPACE_NITTER_API_TOKEN")) return { kind: "changed" };
-  } else if (providerId === "usegpt") {
-    if (reference !== `env:${USEGPT_API_KEY_VARIABLE}`) return { kind: "changed" };
   } else {
     const snapshot = await getSetupSnapshot(paths, environment);
     const provider = snapshot.providers.find(p => p.id === providerId);

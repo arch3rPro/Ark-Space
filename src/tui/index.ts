@@ -25,8 +25,6 @@ import { getSetupSnapshot, getConnections, loadPreview } from "./data.js";
 import { runOp } from "./commands.js";
 import { verifyNitter } from "../capabilities/x-verify.js";
 import { executeWeknoraVerify } from "../capabilities/weknora-verify.js";
-import { installTunnelClient, tunnelDownloadSize, TunnelClientError } from "../usegpt/tunnel-client.js";
-import { startUseGptService, stopUseGptService, diagnoseUseGptConnection, UseGptServiceInterrupted } from "../usegpt/services.js";
 import { loadConfig } from "../config/store.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
 import { executeWebSearch } from "../capabilities/web-search.js";
@@ -110,7 +108,7 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
       const value = menuHitPage(state, e.y);
       if (value === null) return undefined;
       if (value === "exit") return dispatch({ type: "quitIntent" }), { handled: true };
-      dispatch({ type: "pageSet", page: value as "providers" | "knowledge" | "tools" | "social" | "settings" });
+      dispatch({ type: "pageSet", page: value as "providers" | "knowledge" | "social" | "settings" });
       return { handled: true };
     },
   };
@@ -169,7 +167,7 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
       { component: statusLine, basis: 1 },
     ]));
     // one bottom row: notices show briefly over the global key hints, then fall back
-    const footer = state.svcBusy === "installTunnel" && state.usegptOperation ? `[Esc] ${state.usegptOperation}` : state.status;
+    const footer = state.status;
     statusLine.set(footer ? " " + (state.statusWarn ? FG(33, footer) : footer) : keyBar(state, process.stdout.columns || 80, MENU_W));
     if (state.status !== lastNotice) {
       lastNotice = state.status;
@@ -226,8 +224,8 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     dispatch({ type: "data", snapshot: snapshot.status === "fulfilled" ? snapshot.value : { providers: [], providerOrder: [] } });
     if (connections.status === "fulfilled") {
       const conn = connections.value;
-      dispatch({ type: "connData", weknora: conn.weknora, nitter: conn.nitter, usegpt: conn.usegpt, errors: conn.errors });
-    } else dispatch({ type: "connData", weknora: null, nitter: null, usegpt: null, errors: ["weknora", "nitter", "usegpt"] });
+      dispatch({ type: "connData", weknora: conn.weknora, nitter: conn.nitter, errors: conn.errors });
+    } else dispatch({ type: "connData", weknora: null, nitter: null, errors: ["weknora", "nitter"] });
     if (snapshot.status === "rejected") dispatch({ type: "loadError", text: msg(state.lang, "dataError") });
   }
 
@@ -269,18 +267,6 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
       case "nitterRemove": dispatch({ type: "notice", text: msg(state.lang, "nitterRemoved") }); break;
       case "wekKeyRemove": dispatch({ type: "notice", text: msg(state.lang, "connectionKeyRemoved") }); break;
       case "wekRemove": dispatch({ type: "notice", text: msg(state.lang, "wekRemoved") }); break;
-      case "remoteLibrary": {
-        if (result.clipboardConfig) terminal.write(`\x1b]52;c;${Buffer.from(result.clipboardConfig).toString("base64")}\x07`);
-        dispatch({ type: "notice", text: msg(state.lang, result.clipboardConfig ? "remoteCopied" : op.action === "verify" ? "remoteVerified" : "remoteSaved") });
-        break;
-      }
-      case "usegptSave": dispatch({ type: "notice", text: msg(state.lang, "usegptConfigSaved") }); break;
-      case "usegptKey":
-        dispatch({ type: "formDone" });
-        dispatch({ type: "notice", text: msg(state.lang, "usegptKeySaved") });
-        break;
-      case "usegptKeyRemove": dispatch({ type: "notice", text: msg(state.lang, "usegptKeyRemoved") }); break;
-      case "usegptUnlink": dispatch({ type: "notice", text: msg(state.lang, "usegptUnlinked") }); break;
       case "setLanguage":
         options.onLanguageChange?.(op.lang);
         dispatch({ type: "language", lang: op.lang });
@@ -295,77 +281,22 @@ export async function runSetupTui(options: SetupTuiOptions): Promise<void> {
     const ac = new AbortController();
     serviceAbort = ac;
     ioBusy = true;
-    const installingTunnel = action === "usegptTunnelInstallStart";
-    let preparingClient = installingTunnel;
-    dispatch({ type: "serviceBusy", on: true, installingTunnel });
-    const connection = action === "wekVerify" ? "weknora" : action === "nitterVerify" ? "nitter" : undefined;
-    if (connection) dispatch({ type: "connectionVerifyStart", connection });
-    let detail = "";
+    dispatch({ type: "serviceBusy", on: true });
+    const connection = action === "wekVerify" ? "weknora" : "nitter";
+    dispatch({ type: "connectionVerifyStart", connection });
     try {
       if (action === "wekVerify") {
         const envelope = await executeWeknoraVerify({ protocolVersion: 1, capability: "weknora.connection.verify", input: { confirmed: true, timeoutMs: 5000 } }, options.paths, options.environment, ac.signal);
         ac.signal.throwIfAborted();
-        detail = envelope.ok ? `2xx/${envelope.data.status}` : `${envelope.error.kind}${envelope.error.status ? `/${envelope.error.status}` : ""}`;
+        const detail = envelope.ok ? `2xx/${envelope.data.status}` : `${envelope.error.kind}${envelope.error.status ? `/${envelope.error.status}` : ""}`;
         dispatch({ type: "connectionVerifyResult", connection: "weknora", result: { status: envelope.ok ? "success" : "failure", detail, checkedAt: Date.now() } });
-      } else if (action === "nitterVerify") {
+      } else {
         const result = await verifyNitter(options.paths, options.environment, 5000, ac.signal);
         ac.signal.throwIfAborted();
         dispatch({ type: "connectionVerifyResult", connection: "nitter", result: { status: result.ok ? "success" : "failure", detail: result.detail, checkedAt: Date.now() } });
-      } else if (action === "usegptDiagnose") {
-        const d = await diagnoseUseGptConnection(options.environment, ac.signal);
-        ac.signal.throwIfAborted();
-        detail = d.issues.length ? d.issues.join(", ") : "clean";
-        const issueKeys: Record<string, string> = {
-          poll_unknown: "pollUnknown", poll_failing: "pollFailing", poll_unconfirmed: "pollUnconfirmed",
-          configuration_incomplete: "usegptIssueConfig", configuration_unreadable: "usegptIssueConfigFile",
-          hub_stopped: "usegptIssueHub", hub_unavailable: "usegptIssueHubUnavailable", tunnel_stopped: "usegptIssueTunnel",
-        };
-        const lines = d.issues.map(issue => msg(state.lang, issueKeys[issue] ?? "svcDiag", { issues: issue, count: d.polling?.consecutiveFailures ?? 0 }));
-        if (d.polling?.status === "contacted") lines.push(msg(state.lang, "pollContacted"));
-        if (d.polling?.lastSuccess) lines.push(msg(state.lang, "pollLastSuccess", { time: new Date(d.polling.lastSuccess).toLocaleString(state.lang) }));
-        dispatch({ type: "usegptDiagnosis", issues: lines });
-      } else {
-        if (installingTunnel) {
-          const started = Date.now();
-          let phase = msg(state.lang, "tunnelConnecting");
-          const show = () => {
-            if (!ac.signal.aborted) dispatch({ type: "usegptOperation", text: `${phase} / ${Math.floor((Date.now() - started) / 1000)}s` });
-          };
-          show();
-          const clock = setInterval(show, 1000);
-          try {
-            await installTunnelClient(options.environment, true, ac.signal, progress => {
-              phase = progress.stage === "downloading" ? msg(state.lang, "tunnelDownloading", { size: tunnelDownloadSize(progress) })
-                : msg(state.lang, { connecting: "tunnelConnecting", verifying: "tunnelVerifying", installing: "tunnelInstalling" }[progress.stage]);
-              show();
-            });
-            ac.signal.throwIfAborted();
-          } finally { clearInterval(clock); }
-          preparingClient = false;
-          dispatch({ type: "usegptOperation", text: msg(state.lang, "tunnelStarting") });
-        }
-        const service = action === "usegptHubStart" || action === "usegptHubStop" ? "daemon" : "tunnel";
-        const starting = action.endsWith("Start");
-        const d = await (starting ? startUseGptService : stopUseGptService)(service, options.environment, ac.signal);
-        ac.signal.throwIfAborted();
-        const running = service === "daemon" ? d.daemonRunning : d.tunnelRunning;
-        const good = running === starting;
-        detail = `${service === "daemon" ? "Artifact Hub" : "Tunnel"}: ${msg(state.lang, running ? "svcRunning" : "svcStopped")}`;
-        dispatch({ type: "usegptOperation", text: detail + (good ? "" : " / " + msg(state.lang, starting ? "svcStartBad" : "svcStopBad")) });
       }
-    } catch (error) {
-      if (connection) {
-        dispatch({ type: "connectionVerifyResult", connection, result: { status: ac.signal.aborted ? "cancelled" : "failure", detail: ac.signal.aborted ? "cancelled" : "unknown", checkedAt: Date.now() } });
-      } else if (ac.signal.aborted || error instanceof UseGptServiceInterrupted) {
-        const mutation = action !== "usegptDiagnose";
-        dispatch({ type: "usegptOperation", text: msg(state.lang, preparingClient ? "tunnelInstallCancelled" : mutation ? "serviceInterrupted" : "serviceCancelled") });
-      } else if (error instanceof TunnelClientError) {
-        dispatch({ type: "usegptOperation", text: `${error.code}: ${error.message}` });
-      } else {
-        const message = error instanceof Error ? error.message : "unexpected error";
-        const reason = message.startsWith("Setup:") ? message.slice(6).trim() : "(details suppressed)";
-        dispatch({ type: "usegptOperation", text: msg(state.lang, action.endsWith("Stop") ? "stopBad" : "startBad", { reason }) });
-      }
+    } catch {
+      dispatch({ type: "connectionVerifyResult", connection, result: { status: ac.signal.aborted ? "cancelled" : "failure", detail: ac.signal.aborted ? "cancelled" : "unknown", checkedAt: Date.now() } });
     } finally {
       try { await refresh(); }
       finally {

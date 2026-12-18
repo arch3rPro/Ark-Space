@@ -73,7 +73,7 @@ function sourceText(state: State, source: string): string {
 const CHIP_W = 13;
 const MENU_STRIP_KEYS: Record<Page | "exit", string> = {
   providers: "stripProviders", config: "stripConfig", knowledge: "stripKnowledge",
-  tools: "stripTools", social: "stripSocial", settings: "pageSettings", exit: "pageExit",
+  social: "stripSocial", settings: "pageSettings", exit: "pageExit",
 };
 
 /** The strip follows the page: tabs for grouped pages, a centered full name otherwise (and while the menu has focus). */
@@ -148,7 +148,6 @@ export function pageLines(state: State, width: number, range?: string): string[]
   switch (state.page) {
     case "providers": return providerLines(state, width, range);
     case "knowledge": return weknoraLines(state, width);
-    case "tools": return usegptLines(state, width);
     case "social": return nitterLines(state, width);
     case "config": return orderLines(state, width);
     case "settings": return languageLines(state, width);
@@ -198,7 +197,6 @@ export function providerButtons(state: State): ButtonDef[] {
 
 /** Page-scoped actions, pinned as the centered bottom row of the content frame. */
 export function actionDefs(state: State): { key: string; label: string; event?: string }[] {
-  if (state.svcBusy === "installTunnel") return [{ key: "Esc", label: msg(state.lang, "tunnelCancelAction"), event: "cancelService" }];
   if (state.mode === "form") {
     if (state.form?.readonly) return [
       { key: "Ctrl-R", label: msg(state.lang, "keyReveal"), event: "formReveal" },
@@ -215,19 +213,7 @@ export function actionDefs(state: State): { key: string; label: string; event?: 
   // Page actions only act when the content region has focus; on the strip or menu they would be dead keys.
   if (state.region !== "content") return [];
   if (state.page === "providers") return providerButtons(state).map(b => ({ key: b.key, label: b.label, event: b.event }));
-  if (state.page === "tools" && (state.row === 0 || state.row === 1)) {
-    const u = state.usegpt;
-    if (!u || state.svcBusy) return [];
-    const hub = state.row === 0;
-    const running = hub ? u.daemonRunning : u.tunnelRunning;
-    let key = hub ? "startHubHint" : "startTunnelHint";
-    if (running) key = hub ? "stopHubHint" : "stopTunnelHint";
-    else if (!u.configured) key = "usegptConfigureFirst";
-    else if (!hub && u.client?.status === "missing") key = u.client.plan.supported ? "tunnelInstallTitle" : "tunnelManualInstall";
-    else if (!hub && u.client?.status === "invalid") key = "tunnelFixPath";
-    return [{ key: "Enter", label: msg(state.lang, key), event: "enter" }];
-  }
-  if (state.page === "knowledge" || state.page === "tools" || state.page === "social") {
+  if (state.page === "knowledge" || state.page === "social") {
     const key = selectedConnectionKey(state);
     if (!key) {
       if (connectionLocked(state)) return []; // environment-managed: every non-key row refuses, so advertise nothing
@@ -424,14 +410,12 @@ function maskedPartial(value: string): string {
 
 // ---------------- form page ----------------
 function formTitleKey(form: NonNullable<State["form"]>): string {
-  if (form.intent === "remoteField") return `remote_form_${form.reference}`;
   return form.intent === "key" ? (form.reference ? "formTitleEdit" : "formTitleAdd")
     : form.intent === "instAdd" ? "formInstAdd" : form.intent === "instEdit" ? "formInstEdit"
     : form.intent === "cidrAdd" || form.intent === "cidrEdit" ? "formCidr"
     : form.intent === "wekUrl" ? "wekUrlFormTitle" : form.intent === "wekKey" ? "wekKeyFormTitle"
     : form.intent === "nitterUrl" ? "nitterUrlFormTitle" : form.intent === "nitterKey" ? "nitterKeyFormTitle"
-    : form.intent === "usegptTunnel" ? "usegptTunnelFormTitle" : form.intent === "usegptFiles" ? "filesDirectory" : form.intent === "usegptDir" ? "usegptDirFormTitle"
-    : form.intent === "usegptKey" ? "usegptKeyFormTitle" : "wekKbFormTitle";
+    : "wekKbFormTitle";
 }
 
 /** A horizontally scrolling field with a visible grapheme caret, masked before layout. */
@@ -503,16 +487,14 @@ function verificationText(state: State, connection: VerifiedConnection, fallback
 /** Connection feedback stays beside the action and in the same page's status area. */
 function connRows(state: State, width: number, rows: [string, string][], note: string): string[] {
   const out = rows.map((r, i) => {
-    // Keep the selection highlight on the label so colored statuses retain contrast.
-    if (state.page === "tools" && i < 2 && i === state.row && state.region === "content") return padV(SEL(" " + padV(r[0], 23)) + " " + r[1], width);
     const line = " " + padV(r[0], 24) + r[1];
     return i === state.row && state.region === "content" ? SEL(padV(line, width)) : padV(line, width);
   });
-  const id: ConnectionId = state.page === "knowledge" ? "weknora" : state.page === "social" ? "nitter" : "usegpt";
-  const local = connectionReadiness(id, { weknora: state.weknora, nitter: state.nitter, usegpt: state.usegpt, errors: state.connectionErrors ?? [] });
-  const verification = id === "usegpt" ? undefined : state.connectionVerifications?.[id];
-  const status = verification ? verification.status === "success" ? msg(state.lang, "connectionVerified") : verificationText(state, id as VerifiedConnection, "")
-    : id !== "usegpt" && local.ready ? msg(state.lang, "connectionConfigured") : localStatus(state, local.status);
+  const id: ConnectionId = state.page === "knowledge" ? "weknora" : "nitter";
+  const local = connectionReadiness(id, { weknora: state.weknora, nitter: state.nitter, errors: state.connectionErrors ?? [] });
+  const verification = state.connectionVerifications?.[id];
+  const status = verification ? verification.status === "success" ? msg(state.lang, "connectionVerified") : verificationText(state, id, "")
+    : local.ready ? msg(state.lang, "connectionConfigured") : localStatus(state, local.status);
   out.push("", (verification?.status === "success" ? FG(32, " " + status) : verification?.status === "failure" ? FG(33, " " + status) : DIM(" " + status)));
   if (local.status !== "error") out.push(...note.split("\n").flatMap(line => wrapText(line, width - 1).map(part => DIM(" " + part))));
   out.push(...guidanceLines(state, width));
@@ -551,39 +533,6 @@ function nitterLines(state: State, width: number): string[] {
     [msg(state.lang, "rowNitterToken"), keyText],
     [msg(state.lang, "rowVerify"), verificationText(state, "nitter", msg(state.lang, "nitterVerifyHint"))],
     [msg(state.lang, "rowRemoveConn"), msg(state.lang, "wekRemoveHint")],
-  ], note);
-}
-
-function processStatus(state: State, running: boolean | undefined): string {
-  if (running === undefined) return DIM(msg(state.lang, "tunnelStatusUnknown"));
-  return FG(running ? 32 : 33, msg(state.lang, running ? "svcRunning" : "tunnelNotRunning"));
-}
-
-function tunnelRowText(state: State): string {
-  if (state.svcBusy === "installTunnel" && state.usegptOperation) return FG(36, state.usegptOperation);
-  const u = state.usegpt;
-  const issue = u?.client?.status === "missing" ? FG(33, msg(state.lang, "tunnelClientMissing"))
-    : u?.client?.status === "invalid" ? FG(31, msg(state.lang, "tunnelPathInvalid")) : undefined;
-  if (issue) return u?.tunnelRunning ? `${processStatus(state, true)} (${issue})` : issue;
-  return processStatus(state, u?.tunnelRunning);
-}
-
-function usegptLines(state: State, width: number): string[] {
-  const u = state.usegpt;
-  const note = [state.svcBusy === "installTunnel" ? undefined : state.usegptOperation, !u?.configured ? msg(state.lang, "usegptNotConfigured") : msg(state.lang, "usegptNote")].filter(Boolean).join("\n");
-  const keyText = u?.keySource === "environment" ? msg(state.lang, "srcEnvironment") + (u.savedKey ? " / " + msg(state.lang, "wekOverride") : "")
-    : u?.keySource === "file" ? msg(state.lang, "srcLocal")
-    : u?.keySource === "invalid" ? msg(state.lang, "invalidEnvKey") : msg(state.lang, "wekMissing");
-  return connRows(state, width, [
-    [msg(state.lang, "rowHub"), processStatus(state, u?.daemonRunning)],
-    [msg(state.lang, "rowTunnel"), tunnelRowText(state)],
-    [msg(state.lang, "rowDiagnose"), msg(state.lang, "diagHint")],
-    [msg(state.lang, "rowUseGptTunnel"), u?.tunnelId ? truncateToWidth(u.tunnelId, Math.max(8, width - 20)) : msg(state.lang, "wekMissing")],
-    [msg(state.lang, "rowUseGptDir"), u?.dataDir ? truncateToWidth(u.dataDir, Math.max(8, width - 20)) : msg(state.lang, "wekMissing")],
-    [msg(state.lang, "rowUseGptKey"), keyText],
-    [msg(state.lang, "rowRestoreUseGpt"), msg(state.lang, "usegptRestoreHint")],
-    [msg(state.lang, "filesDirectory"), u?.saveDirectory ?? ""],
-    [msg(state.lang, "remoteLibrary"), processStatus(state, u?.remote?.running)],
   ], note);
 }
 
@@ -627,7 +576,6 @@ export function contentTitle(state: State): string {
   if (state.mode === "form" && state.form) return msg(state.lang, formTitleKey(state.form)) + " / " + contextLabel(state.context);
   if (state.page === "providers") return contextLabel(state.context);
   if (state.page === "knowledge") return "WeKnora";
-  if (state.page === "tools") return "UseGPT";
   if (state.page === "social") return "Nitter";
   if (state.page === "config") {
     return msg(state.lang, "pageConfig") + " / " + (dirtyOrder(state) ? FG(33, msg(state.lang, "unsaved")) : msg(state.lang, "unchanged"));

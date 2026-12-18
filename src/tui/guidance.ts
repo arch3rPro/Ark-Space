@@ -7,9 +7,7 @@ export function shouldOfferGoals(state: State): boolean {
   if (state.loading || !state.snapshot || state.snapshot.providers.length !== 4 || state.connectionErrors?.length) return false;
   const existingProvider = state.snapshot.providers.some(provider => provider.instances.length > 0 || provider.keys.some(key =>
     key.hasLocal || key.source !== "missing" || key.reference !== `env:${provider.id.toUpperCase()}_API_KEY`));
-  return !existingProvider && !state.weknora?.baseUrl && !state.weknora?.hasLocal && !state.nitter?.baseUrl && !state.nitter?.hasLocal
-    && !state.usegpt?.tunnelId && !state.usegpt?.dataDir && !state.usegpt?.savedKey
-    && (!state.usegpt || state.usegpt.keySource === "missing");
+  return !existingProvider && !state.weknora?.baseUrl && !state.weknora?.hasLocal && !state.nitter?.baseUrl && !state.nitter?.hasLocal;
 }
 
 export function serviceGuidance(state: State): { capabilities: string | null; next: string } | null {
@@ -32,8 +30,5 @@ export function serviceGuidance(state: State): { capabilities: string | null; ne
       : state.connectionVerifications?.[connectionId]?.status === "success" ? connectionId === "nitter" ? "nextNitterVerified" : "nextWeknoraVerified" : "nextConnectionReady";
     return { capabilities: context.capabilities, next };
   }
-  const value = state.usegpt;
-  const next = state.connectionErrors?.includes("usegpt") ? "connectionLoadError" : !value?.configured ? "nextUsegptConfig"
-    : !value.daemonRunning || !value.tunnelRunning ? "nextUsegptStart" : "nextUsegptReady";
-  return { capabilities: context.capabilities, next };
+  return null;
 }

@@ -223,7 +223,7 @@ def run(entry):
         session = Session(entry, home, trace, columns=100)
         try:
             session.wait('What would you like to set up?')
-            check('empty standalone entry offers four outcome goals with Cancel selected', all(x in session.screen() for x in ['> Cancel', 'Web retrieval', 'Read X', 'WeKnora', 'UseGPT artifacts']))
+            check('empty standalone entry offers three outcome goals with Cancel selected', all(x in session.screen() for x in ['> Cancel', 'Web retrieval', 'Read X', 'WeKnora']))
             session.send('\r')
             session.wait('[SearXNG]')
             check('default goal cancel writes nothing and sends no request', fingerprint(home) == before and trace.read_text() == '')
@@ -233,9 +233,6 @@ def run(entry):
             session.send('g\x1b[B\x1b[B\x1b[B\r')
             session.wait('default knowledge base')
             check('knowledge goal routes to WeKnora managed retrieval guidance', 'knowledge-base list/detail' in session.screen())
-            session.send('g\x1b[B\x1b[B\x1b[B\x1b[B\r')
-            session.wait('Artifact Hub')
-            check('artifact goal explains required settings without starting services', 'Read reports and files' in session.screen() and 'Set Tunnel ID and API key' in session.screen())
             session.send('g\x1b[B\r')
             session.wait('[SearXNG]')
             session.send('\x1b[C')
@@ -262,7 +259,7 @@ def run(entry):
             session.wait('[SearXNG]')
             first = session.screen().splitlines()[0]
             check('top strip carries the four engines plus the order tab', all('[' + n + ']' in first for n in ['Exa', 'Tavily', 'Firecrawl', 'SearXNG', 'Order']) and 'WeKnora' not in first and 'UseGPT' not in first)
-            check('menu lists the six pages', all(x in session.screen() for x in ['Search', 'Social media', 'Knowledge', 'Tools', 'Settings', 'Exit']) and '│   Order' not in session.screen() and '│   Diagnostics' not in session.screen())  # order rides the strip; diagnostics merged into engine pages
+            check('menu lists the five pages', all(x in session.screen() for x in ['Search', 'Social media', 'Knowledge', 'Settings', 'Exit']) and '│   Order' not in session.screen() and '│   Diagnostics' not in session.screen())  # order rides the strip; diagnostics merged into engine pages
             session.send('\t')
             check('Tab from the strip enters content (menu -> top -> content -> menu)', 'env:EXA_API_KEY' in session.screen() and '[Space]' in session.screen())  # 80-col action row is keys-only
 
@@ -505,144 +502,6 @@ def run(entry):
         finally:
             session.finish([KEY])
 
-        # ---- UseGPT deep link: status, diagnosis, start consent defaults Cancel ----
-        home = base / 'usegpt'
-        prepare(entry, home, trace, 1)
-        session = Session(entry, home, trace, columns=100, service='usegpt')
-        try:
-            session.wait('Artifact Hub')
-            check('usegpt page lists services and actions', all(x in session.screen() for x in ['Artifact Hub', 'Tunnel', 'Diagnose connection']))
-            check('usegpt page exposes the retired-shell config surface', all(x in session.screen() for x in ['Tunnel ID', 'Data directory', 'API key', 'Restore configuration']))
-            empty = fingerprint(home)
-            session.send('\r')              # unconfigured Artifact Hub start
-            session.wait('complete UseGPT configuration first')
-            session.send('\x1b[B\r')       # unconfigured Tunnel start
-            session.wait('complete UseGPT configuration first')
-            check('unconfigured individual starts have no network, file or process side effects', trace.read_text() == '' and fingerprint(home) == empty and not (home / '.arkspace').exists() and not any((home / p).exists() for p in ['tunnel.pid', 'hub.pid']))
-            session.send('\x1b[B\r')
-            session.wait('UseGPT diagnosis')
-            diagnosis_screen = session.screen()
-            has_artifact_hub_issue = bool(diagnosis_screen.count('Artifact Hub is not running.'))
-            has_old_hub_label = bool(diagnosis_screen.replace('Artifact Hub is not running.', '').count('Hub is not running.'))
-            check('diagnosis consistently names Artifact Hub', has_artifact_hub_issue and not has_old_hub_label)
-            check('diagnosis uses Back instead of Cancel', 'back' in session.screen() and 'Cancel (default)' not in session.screen())
-            session.send('y')
-            check('diagnostic y cannot select a nonexistent confirm item', session.proc.poll() is None and 'UseGPT diagnosis' in session.screen())
-            session.send('\x1b')             # close the diagnostic details
-            session.send('\x1b[B\r')        # down from Diagnose to Tunnel ID
-            session.wait('UseGPT Tunnel ID')
-            empty = fingerprint(home)
-            session.send('nope')               # the field form opens already typing
-            session.send('\r\x13')
-            check('invalid tunnel id is refused without writing', 'must be tunnel_' in session.screen() and fingerprint(home) == empty)
-            session.send('\r')               # Enter resumes editing the retained draft
-            session.send('\x7f\x7f\x7f\x7f')     # backspace over 'nope'
-            session.send('tunnel_pty_00000001')
-            session.send('\r\x13')
-            session.wait('UseGPT configuration saved')
-            check('valid tunnel id persists offline', json.loads((home / 'config.json').read_text())['connections']['usegpt']['tunnelId'] == 'tunnel_pty_00000001' and trace.read_text() == '')
-            session.send('\x1b[B\r')       # Data directory row
-            session.wait('UseGPT data directory')
-            data_dir = str(home / 'My Files')
-            session.send(data_dir)
-            session.send('\r\x13')
-            session.wait('UseGPT configuration saved')
-            check('text field preserves spaces in the saved directory', json.loads((home / 'config.json').read_text())['connections']['usegpt']['dataDir'] == data_dir)
-            session.send('\x1b[B' * 3 + '\r')  # Default storage location
-            session.wait('Default storage location')
-            save_dir = str(home / 'Saved reports')
-            session.send(save_dir)
-            session.send('\r\x13')
-            session.wait('UseGPT configuration saved')
-            check('named file directory is writable and independent of private data', os.path.isdir(save_dir) and json.loads((home / 'config.json').read_text())['connections']['usegpt']['saveDirectory'] == save_dir)
-            session.send('\x1b[B\r')         # Remote library access
-            session.wait('Set Agent URL')
-            session.send('\x1b[B' * 2 + '\r')
-            session.wait('Reachable Agent URL')
-            session.send('https://example.test/mcp\r\x13')
-            session.wait('Remote library access updated')
-            session.send('\r')
-            session.wait('https://example.test/mcp')
-            session.send('\x1b[B' * 5 + '\r')
-            session.wait('New Agent name')
-            session.send('Reader B\r\x13')
-            session.wait('terminal clipboard')
-            access_path = home / 'usegpt-library-access.json'
-            agents = json.loads(access_path.read_text())['agents']
-            check('remote reader gets a named digest and URL separately from listener', len(agents) == 1 and agents[0]['name'] == 'Reader B' and len(agents[0]['digest']) == 64 and 'Bearer' not in access_path.read_text())
-            session.send('\r')
-            session.wait('Reader B')
-            session.send('\x1b[B' * 6 + '\r')
-            session.wait('Choose Agent to revoke')
-            session.send('\x1b[B\r')
-            session.wait('Remote library access updated')
-            check('revocation removes just the selected reader', json.loads(access_path.read_text())['agents'] == [])
-            session.send('\x1b[A' * 3)       # API key row
-            session.send('e')
-            session.wait('UseGPT API key')
-            session.send(KEY)                   # secret form opens mid-typing
-            check('secret entry never echoes', KEY not in session.screen())
-            session.send('\r\x13')
-            session.wait('UseGPT API key saved')
-            check('UseGPT key row advertises consistent actions', all(x in session.screen() for x in ['[e]', '[d]']) and '[p]' not in session.screen() and '[Space]' not in session.screen())
-            before_install = fingerprint(home)
-            session.send('\x1b[A' * 4 + '\r')  # Tunnel row, missing client
-            session.wait('Install and start Tunnel')
-            check('Tunnel dependency consent shows official source and private destination', all(x in session.screen() for x in ['persistent.oaistatic.com', 'SHA-256', '0.0.21', 'tools']))
-            session.send('\r')  # Cancel remains selected by default
-            check('cancelled Tunnel dependency installation stays offline and writes nothing', fingerprint(home) == before_install and trace.read_text() == '')
-            for attempt in (1, 2):
-                session.send('\r')
-                session.wait('Install and start Tunnel')
-                session.send('\x1b[C\r')
-                session.wait('Downloading 25%')
-                check(f'Tunnel download {attempt} shows byte progress and a cancel action', '[Esc]' in session.screen() and 'cancel operation' in session.screen())
-                session.send('\x1b')
-                session.wait('Installation cancelled')
-                session.until(lambda: 'cancel operation' not in session.screen(), 'input restored after cancelling Tunnel download')
-            check('Tunnel installation retries in the same setup session', trace.read_text().splitlines() == ['TUNNEL:download'] * 2)
-            trace.write_text('')
-            session.send('\x1b[B' * 4)  # API key row
-            before = fingerprint(home)
-            session.send('e')
-            session.wait('local storage')
-            check('UseGPT edit shows the stored key masked and writes nothing', KEY not in session.screen() and fingerprint(home) == before)
-            session.send('\x1b')
-            check('UseGPT key row has no separate details view', '[i]' not in session.screen() and 'local storage' in session.screen())
-            session.send('e')
-            session.wait('UseGPT API key')
-            session.send(KEY + '-changed')
-            session.send('\r\x13')
-            session.wait('Overwrite env:CONTROL_PLANE_API_KEY')
-            session.send('\r')
-            check('UseGPT replacement defaults Cancel', fingerprint(home) == before)
-            session.send('\x1b\x1b[B\r')  # explicitly discard unsaved replacement
-            session.send('d')                 # actual key row is 5, never Restore row 6
-            session.wait('Delete only the local key')
-            session.send('\r')
-            check('UseGPT key removal defaults Cancel', fingerprint(home) == before)
-            session.send('d\x1b[B\r')
-            session.wait('UseGPT API key removed')
-            check('UseGPT key removal really deletes only its key', 'CONTROL_PLANE_API_KEY' not in json.loads((home / 'credentials.json').read_text())['values'] and 'usegpt' in json.loads((home / 'config.json').read_text())['connections'])
-            session.send('a')
-            session.wait('UseGPT API key')
-            session.send(KEY)
-            session.send('\r\x13')
-            session.wait('UseGPT API key saved')
-            before = fingerprint(home)
-            session.send('\x1b[B\r')       # Restore configuration row
-            session.wait('Clear saved Tunnel ID')
-            check('restore consent states data/key/process semantics', all(x in session.screen() for x in ['Keep directories, artifact files and local keys.', 'Processes are NOT stopped.']))
-            session.send('\r')
-            check('restore defaults Cancel without writes', fingerprint(home) == before)
-            session.send('\r\x1b[B\r')
-            session.wait('UseGPT configuration restored')
-            check('restore clears only binding while keeping keys', 'usegpt' not in json.loads((home / 'config.json').read_text()).get('connections', {}) and json.loads((home / 'credentials.json').read_text())['values']['CONTROL_PLANE_API_KEY'] == KEY and trace.read_text() == '')
-            session.send('q\x1b[B\r')
-            session.until(lambda: session.proc.poll() is not None, 'usegpt exit')
-        finally:
-            session.finish([])
-
         # ---- kitty keyboard protocol session: press+release pairs and CSI-u printables ----
         home = base / 'kitty'
         prepare(entry, home, trace, 2)
@@ -787,7 +646,7 @@ def run(entry):
         try:
             session.wait('[Exa]')
             check('窄屏下搜索标签完整可见', '[Firecrawl]' in session.screen() and '[Order]' in session.screen() and '[UseGPT]' not in session.screen())
-            check('中文菜单渲染', all(x in session.screen() for x in ['搜索引擎', '知识库', '工具库']) and '诊断' not in session.screen())
+            check('中文菜单渲染', all(x in session.screen() for x in ['搜索引擎', '知识库', '设置']) and '诊断' not in session.screen())
             session.send('\t')
             session.wait('env:EXA_API_KEY')
             session.send('a')

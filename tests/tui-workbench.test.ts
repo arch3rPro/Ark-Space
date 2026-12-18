@@ -1,4 +1,3 @@
-import { tunnelInstallPlan } from "../src/usegpt/tunnel-client.js";
 import { describe, expect, it } from "vitest";
 import type { ProviderId } from "../src/protocol/types.js";
 import type { SetupKeySnapshot, SetupProviderSnapshot, SetupSnapshot } from "../src/config/manage.js";
@@ -116,19 +115,6 @@ describe("Setup wording", () => {
     for (const part of ["环境变量覆盖", "共享", "nitter"]) expect(text).toContain(part);
   });
 
-  it.each(["zh", "en"] as const)("%s connection rows avoid duplicate Enter and separate invalid-key status from preview errors", lang => {
-    const tools: State = { ...loaded(lang), region: "content", page: "tools", context: 5,
-      usegpt: { configured: false, daemonRunning: false, tunnelRunning: false, issues: [], keySource: "invalid", savedKey: true } };
-    const text = pageLines(tools, 160).join("\n");
-    expect(text).not.toMatch(/Enter|预览|preview/);
-    expect(text).toContain(lang === "zh" ? "环境变量中的密钥无效" : "invalid environment credential");
-    expect(actionLine(tools, 160)).toContain("[Enter]");
-    expect(text).toContain(lang === "zh" ? "诊断连接" : "Diagnose connection");
-    expect(text).toContain(lang === "zh" ? "恢复配置" : "Restore configuration");
-    expect(msg(lang, "usegptIssueHub")).toContain("Artifact Hub");
-    expect(msg(lang, "usegptIssueHubUnavailable")).toContain("Artifact Hub");
-  });
-
   it("uses the approved source labels and natural notices without inventing help", () => {
     expect(["srcLocalValue", "srcEnvValue", "srcEnvOver"].map(k => msg("zh", k)))
       .toEqual(["本地存储", "环境变量", "环境变量（覆盖本地）"]);
@@ -138,7 +124,6 @@ describe("Setup wording", () => {
     expect(msg("zh", "orderNoop")).toBe("顺序无更改，无需保存。");
     expect(msg("zh", "opRemoved", { ref: "EXA_API_KEY" })).toBe("已移除 EXA_API_KEY，相关测试结果已清除。");
     expect(msg("zh", "testInfra")).toBe("测试异常，已停止。为保护密钥，不显示原始错误。");
-    expect(msg("zh", "usegptKeySaved")).toBe("UseGPT API 密钥已保存");
   });
 });
 
@@ -210,7 +195,7 @@ describe("navigation", () => {
       expect(state.region).toBe(expected);
     }
     // a single-tab page has no top stop
-    let single: State = { ...loaded(), page: "social", context: 7, region: "menu" };
+    let single: State = { ...loaded(), page: "social", context: 6, region: "menu" };
     for (const [expected, delta] of [["content", 1], ["menu", 1], ["content", -1], ["menu", -1]] as const) {
       single = reduce(single, { type: "tab", delta }).state;
       expect(single.region).toBe(expected);
@@ -225,7 +210,7 @@ describe("navigation", () => {
     const backTop = reduce(content, { type: "escape" }).state;
     expect(backTop.region).toBe("top");
     expect(reduce(backTop, { type: "escape" }).state.region).toBe("menu");
-    const social: State = { ...loaded(), page: "social", context: 7, region: "menu", menuCursor: 1 };
+    const social: State = { ...loaded(), page: "social", context: 6, region: "menu", menuCursor: 1 };
     const inContent = reduce(social, { type: "enter" }).state;
     expect(inContent.region).toBe("content");
     expect(reduce(inContent, { type: "escape" }).state.region).toBe("menu");
@@ -243,12 +228,12 @@ describe("navigation", () => {
     expect(reduce(toOrder, { type: "context", delta: -1 }).state.context).toBe(3); // back to SearXNG
     expect(reduce(loaded(), { type: "context", delta: 1 }).state.context).toBe(1);
     expect(reduce(loaded(), { type: "contextSet", index: 4 }).state.context).toBe(0); // WeKnora is not a search tab
-    expect(reduce(loaded(), { type: "contextSet", index: 6 }).state.page).toBe("config");
+    expect(reduce(loaded(), { type: "contextSet", index: 5 }).state.page).toBe("config");
   });
   it("menu arrows switch pages live; Enter only moves focus; Esc from Order lands on Search", () => {
     const menu = { ...loaded(), region: "menu" as const };
     const down = reduce(menu, { type: "move", delta: 1 }).state;
-    expect([down.menuCursor, down.page, down.context, down.region] as const).toEqual([1, "social", 7, "menu"]);
+    expect([down.menuCursor, down.page, down.context, down.region] as const).toEqual([1, "social", 6, "menu"]);
     const enter = reduce(down, { type: "enter" }).state;
     expect(enter.region).toBe("content"); // no page teleport on Enter
     const atExit = reduce({ ...down, menuCursor: MENU_VALUES.length - 1 }, { type: "move", delta: 1 }).state;
@@ -259,13 +244,11 @@ describe("navigation", () => {
     const back = reduce(strip, { type: "escape" }).state;
     expect([back.region, back.page, back.menuCursor] as const).toEqual(["menu", "providers", 0]);
   });
-  it("entering knowledge/tools pages pins the context to the single member", () => {
+  it("entering the knowledge page pins the context to the single member", () => {
     const kn = reduce(loaded(), { type: "pageSet", page: "knowledge" });
     expect(kn.state.context).toBe(4);
     expect(kn.state.region).toBe("content");
-    const tools = reduce({ ...loaded(), context: 4 }, { type: "pageSet", page: "tools" });
-    expect(tools.state.context).toBe(5);
-    const back = reduce(tools.state, { type: "pageSet", page: "providers" });
+    const back = reduce(kn.state, { type: "pageSet", page: "providers" });
     expect(back.state.context).toBe(0); // search tab is clamped back into the group
   });
   it("row movement clamps to page size", () => {
@@ -428,7 +411,7 @@ describe("P2 key management", () => {
     const keyList = content();
     expect(actionLine(keyList, 160)).not.toMatch(/\[v\]/);
     expect(actionDefs(keyList).some(d => d.key === "v")).toBe(false);
-    const order = { ...content(), page: "config" as const, context: 6, row: 0 };
+    const order = { ...content(), page: "config" as const, context: 5, row: 0 };
     expect(go(order, { type: "orderToggle" }).effects[0]).toMatchObject({ type: "op", op: { kind: "toggleProvider" } });
   });
 
@@ -570,66 +553,6 @@ describe("P4 connection pages", () => {
     expect(reduce(conflict, { type: "enter" }).state.statusWarn).toBe(true);
   });
 
-  it.each([
-    ["missing", false, "未安装", "安装并启动 Tunnel"],
-    ["ready", false, "未启动", "启动 Tunnel"],
-    ["ready", true, "运行中", "停止 Tunnel"],
-    ["missing", true, "运行中 (未安装)", "停止 Tunnel"],
-    ["invalid", false, "客户端路径无效", "查看路径要求"],
-  ] as const)("Tunnel row reflects client %s, running %s", (status, tunnelRunning, expected, action) => {
-    const plan = tunnelInstallPlan({}, "linux", "x64");
-    const state: State = { ...loaded(), page: "tools", context: 5, usegpt: {
-      configured: true, tunnelRunning, daemonRunning: true, issues: [], savedKey: true, keySource: "file",
-      client: status === "ready" ? { status, path: plan.path, plan } : { status, plan },
-    } };
-    expect(pageLines(state, 120)[1]).not.toContain(action);
-    expect(pageLines(state, 120)[1]).toContain(expected);
-    expect(actionDefs({ ...state, region: "content", row: 1 })).toEqual([{ key: "Enter", label: action, event: "enter" }]);
-  });
-  it("missing Tunnel client offers a Cancel-default official installation before starting", () => {
-    const plan = tunnelInstallPlan({ ARKSPACE_HOME: "/private/arks" }, "linux", "x64");
-    const s: State = { ...loaded("en"), region: "content", page: "tools", context: 5, row: 1,
-      usegpt: { configured: true, daemonRunning: true, tunnelRunning: false, issues: [], keySource: "file", savedKey: true, client: { status: "missing", plan } } };
-    const opened = reduce(s, { type: "enter" });
-    expect(opened.effects).toEqual([]);
-    expect(opened.state.modal).toMatchObject({ tag: "usegpt-install", cursor: 0, note: expect.stringContaining(plan.url) });
-    expect(opened.state.modal?.note).toContain(plan.path);
-    expect(reduce(opened.state, { type: "modalPick" }).effects).toEqual([]);
-    const confirmed = reduce(reduce(opened.state, { type: "modalMove", delta: 1 }).state, { type: "modalPick" });
-    expect(confirmed.effects).toEqual([{ type: "service", action: "usegptTunnelInstallStart" }]);
-    const result = reduce(s, { type: "usegptOperation", text: "checksum_failed: retry installation" }).state;
-    expect(pageLines(result, 160).join("\n")).toContain("checksum_failed");
-    const refreshed = reduce(result, { type: "connData", weknora: null, nitter: null, usegpt: s.usegpt }).state;
-    expect(refreshed.usegptOperation).toBe(result.usegptOperation);
-    const unsupported = { ...s, usegpt: { ...s.usegpt!, client: { status: "missing" as const, plan: tunnelInstallPlan({}, "darwin", "arm64") } } };
-    expect(reduce(unsupported, { type: "enter" }).state.usegptOperation).toContain("brew install");
-    expect(reduce(unsupported, { type: "enter" }).effects).toEqual([]);
-  });
-  it("usegpt start/stop confirmations default to cancel; diagnose is a plain service call", () => {
-    const s = { ...loaded(), region: "content" as const, page: "tools" as const, context: 5, usegpt: { configured: true, daemonRunning: false, tunnelRunning: false, issues: [], keySource: "missing" as const, savedKey: false } };
-    const start = reduce({ ...s, row: 0 }, { type: "enter" }); // Artifact Hub
-    expect(start.state.modal?.tag).toBe("usegpt-hub");
-    expect(start.state.modal?.cursor).toBe(0); // cancel first (ADR 0016)
-    expect(start.state.modal?.note).toBeTruthy();
-    const yes = reduce({ ...start.state, modal: { ...start.state.modal!, cursor: 1 } }, { type: "modalPick" });
-    expect(yes.effects).toEqual([{ type: "service", action: "usegptHubStart" }]);
-    const stop = reduce({ ...s, usegpt: { ...s.usegpt!, daemonRunning: true, tunnelRunning: true }, row: 1 }, { type: "enter" });
-    expect(stop.state.modal?.tag).toBe("usegpt-tunnel");
-    const diag = reduce({ ...s, row: 2 }, { type: "enter" });
-    expect(diag.effects).toEqual([{ type: "service", action: "usegptDiagnose" }]);
-    const info = reduce({ ...s, row: 2 }, { type: "enter" });
-    expect(info.effects).toEqual([{ type: "service", action: "usegptDiagnose" }]);
-    const incomplete = reduce({ ...s, usegpt: { ...s.usegpt!, configured: false }, row: 0 }, { type: "enter" });
-    expect(incomplete.effects).toEqual([]);
-    expect(incomplete.state.status).toContain("UseGPT");
-    const running = reduce({ ...s, usegpt: { ...s.usegpt!, daemonRunning: true, tunnelRunning: true }, row: 0 }, { type: "enter" });
-    expect(running.state.modal?.tag).toBe("usegpt-hub");
-    expect(running.state.modal?.note).toContain("停止");
-    const stopped = reduce({ ...s, row: 0 }, { type: "enter" });
-    expect(stopped.state.modal?.tag).toBe("usegpt-hub");
-    expect(stopped.state.modal?.note).toContain("启动");
-  });
-
   it("service busy fences mutations but navigation and refresh stay live", () => {
     const busy = reduce(wekState(), { type: "serviceBusy", on: true });
     expect(busy.state.svcBusy).toBeTruthy();
@@ -643,19 +566,15 @@ describe("P4 connection pages", () => {
   });
 
   it("connData lands snapshots; rowCount covers both pages", () => {
-    const s = reduce(loaded(), { type: "connData", weknora: null, nitter: null, usegpt: { configured: false, daemonRunning: false, tunnelRunning: false, issues: ["not-configured"], keySource: "missing" as const, savedKey: false } });
+    const s = reduce(loaded(), { type: "connData", weknora: null, nitter: null });
     expect(s.state.weknora).toBeNull();
-    expect(s.state.usegpt?.configured).toBe(false);
+    expect(s.state.nitter).toBeNull();
     expect(rowCount({ ...loaded(), page: "knowledge" as const, context: 4, weknora: null })).toBe(5);
-    expect(rowCount({ ...loaded(), page: "tools" as const, context: 5 })).toBe(9);
+    expect(rowCount({ ...loaded(), page: "social" as const, context: 6 })).toBe(4);
   });
 });
 
 describe("P6 connection parity writes", () => {
-  const usegptState = (over: Partial<State> = {}): State => ({
-    ...loaded(), region: "content" as const, page: "tools" as const, context: 5, ...over,
-    usegpt: { configured: true, daemonRunning: false, tunnelRunning: false, issues: [], tunnelId: "tunnel_old_00000000", dataDir: "/home/u/.arks/hub", keySource: "missing" as const, savedKey: false },
-  });
   const yesPick = (s: State): { state: State; effects: unknown[] } => reduce({ ...s, modal: { ...s.modal!, cursor: 1 } }, { type: "modalPick" });
 
   it("weknora remove row asks cancel-default consent and writes only on yes", () => {
@@ -665,47 +584,6 @@ describe("P6 connection parity writes", () => {
     expect(asked.effects).toEqual([]);
     expect(reduce(asked.state, { type: "modalPick" }).effects).toEqual([]); // cancel at default cursor
     expect(yesPick(asked.state).effects).toEqual([{ type: "op", op: { kind: "wekRemove" } }]);
-  });
-
-  it("usegpt tunnel/dir forms validate before dispatching a save", () => {
-    const bad = reduce({ ...usegptState(), row: 3 }, { type: "keyEdit" });
-    expect(bad.state.mode).toBe("form");
-    const typed = { ...bad.state, form: { ...bad.state.form!, draft: "nope" } };
-    expect(reduce(typed, { type: "formSave" }).effects).toEqual([]);
-    const good = { ...typed, form: { ...typed.form!, draft: "tunnel_new_00000001" } };
-    const saved = reduce(good, { type: "formSave" });
-    expect(saved.effects).toEqual([{ type: "op", op: { kind: "usegptSave", field: "tunnelId", value: "tunnel_new_00000001" } }]);
-    expect(saved.state.mode).toBe("browse");
-    const dForm = reduce({ ...usegptState(), row: 4 }, { type: "keyEdit" });
-    const rel = { ...dForm.state, form: { ...dForm.state.form!, draft: "relative/path" } };
-    expect(reduce(rel, { type: "formSave" }).effects).toEqual([]);
-    const traversal = { ...rel, form: { ...rel.form!, draft: "/home/u/../hub2" } };
-    expect(reduce(traversal, { type: "formSave" }).effects).toEqual([]);
-    const abs = { ...rel, form: { ...rel.form!, draft: "/home/u/hub2" } };
-    expect(reduce(abs, { type: "formSave" }).effects).toEqual([{ type: "op", op: { kind: "usegptSave", field: "dataDir", value: "/home/u/hub2" } }]);
-  });
-
-  it("usegpt key entry masks, asks replace consent only over a saved key, hands the draft to the op only on yes", () => {
-    const fresh = reduce({ ...usegptState(), row: 5 }, { type: "keyEdit" });
-    expect(fresh.state.form?.field).toBe("secret");
-    expect(fresh.state.form?.typing).toBe(true);
-    const typed = { ...fresh.state, form: { ...fresh.state.form!, draft: "sk-secret-123", typing: false } };
-    const direct = reduce(typed, { type: "formSave" });
-    expect(direct.effects).toEqual([{ type: "op", op: { kind: "usegptKey", secret: "sk-secret-123" } }]);
-    const over: State = { ...typed, usegpt: { ...typed.usegpt!, savedKey: true, keySource: "file" as const } };
-    const asked = reduce(over, { type: "formSave" });
-    expect(asked.effects).toEqual([]);
-    expect(asked.state.modal?.tag).toBe("usegpt-key-replace");
-    expect(reduce(asked.state, { type: "modalPick" }).effects).toEqual([]);
-    const yes = yesPick(asked.state);
-    expect(yes.effects).toEqual([{ type: "op", op: { kind: "usegptKey", secret: "sk-secret-123", replaceSavedKey: true } }]);
-  });
-
-  it("usegpt unlink is a consent modal; cancel writes nothing", () => {
-    const asked = reduce({ ...usegptState(), row: 6 }, { type: "enter" });
-    expect(asked.state.modal?.tag).toBe("usegpt-unlink");
-    expect(reduce(asked.state, { type: "modalPick" }).effects).toEqual([]);
-    expect(yesPick(asked.state).effects).toEqual([{ type: "op", op: { kind: "usegptUnlink" } }]);
   });
 });
 
@@ -885,7 +763,7 @@ describe("single bottom row semantics (P6.6)", () => {
 
 describe("shortcut bars only advertise keys that work in the focused region", () => {
   const at = (region: "top" | "menu" | "content", page: "providers" | "social" = "providers") =>
-    ({ ...loaded(), region, page, ...(page === "social" ? { context: 7 } : {}) }) as State;
+    ({ ...loaded(), region, page, ...(page === "social" ? { context: 6 } : {}) }) as State;
   it("page actions appear only with content focus", () => {
     expect(actionLine(at("top"), 160)).toBe("");
     expect(actionLine(at("menu"), 160)).toBe("");

@@ -1,8 +1,8 @@
 /** Static setup presentation metadata; tab numbers stay internal to the workbench. */
 import type { SetupService } from "../diagnostics/readiness.js";
 
-export type Page = "providers" | "config" | "knowledge" | "tools" | "social" | "settings";
-export const CONTEXT = { exa: 0, tavily: 1, firecrawl: 2, searxng: 3, weknora: 4, usegpt: 5, order: 6, nitter: 7 } as const;
+export type Page = "providers" | "config" | "knowledge" | "social" | "settings";
+export const CONTEXT = { exa: 0, tavily: 1, firecrawl: 2, searxng: 3, weknora: 4, order: 5, nitter: 6 } as const;
 export const ORDER_TAB = CONTEXT.order;
 
 export const SERVICE_CONTEXTS = [
@@ -11,7 +11,6 @@ export const SERVICE_CONTEXTS = [
   { index: CONTEXT.firecrawl, service: "firecrawl", label: "Firecrawl", page: "providers", kind: "provider", rows: 0, capabilities: "capFirecrawl" },
   { index: CONTEXT.searxng, service: "searxng", label: "SearXNG", page: "providers", kind: "provider", rows: 0, capabilities: "capSearxng" },
   { index: CONTEXT.weknora, service: "weknora", label: "WeKnora", page: "knowledge", kind: "connection", rows: 5, capabilities: "capWeknora" },
-  { index: CONTEXT.usegpt, service: "usegpt", label: "UseGPT", page: "tools", kind: "connection", rows: 9, capabilities: "capUsegpt" },
   { index: CONTEXT.order, service: null, label: "Order", page: "config", kind: "order", rows: 0, capabilities: null },
   { index: CONTEXT.nitter, service: "nitter", label: "Nitter", page: "social", kind: "connection", rows: 4, capabilities: "capNitter" },
 ] as const satisfies readonly { index: number; service: SetupService | null; label: string; page: Page; kind: "provider" | "connection" | "order"; rows: number; capabilities: string | null }[];
@@ -35,5 +34,4 @@ export const SETUP_GOALS = [
   { id: "web", label: "goalWeb", context: CONTEXT.exa },
   { id: "social", label: "goalSocial", context: CONTEXT.nitter },
   { id: "knowledge", label: "goalKnowledge", context: CONTEXT.weknora },
-  { id: "artifacts", label: "goalArtifacts", context: CONTEXT.usegpt },
 ] as const;

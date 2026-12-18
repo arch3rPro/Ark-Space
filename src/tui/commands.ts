@@ -7,18 +7,13 @@
 import {
   addSetupKey, removeSetupKey, replaceSetupKey, setSetupKeyEnabled,
   setSetupLanguage, setSetupProviderEnabled, setSetupProviderOrder,
-  updateSetupInstance, removeSetupInstance, saveWeknoraConnection, saveNitterConnection, removeNitterConnection, removeWeknoraConnection, saveUseGptKey, removeConnectionKey,
+  updateSetupInstance, removeSetupInstance, saveWeknoraConnection, saveNitterConnection, removeNitterConnection, removeWeknoraConnection, removeConnectionKey,
 } from "../config/manage.js";
 import { addSearxngInstance, loadConfig } from "../config/store.js";
-import { issueAgent, libraryAccess, revokeAgent, setLibraryAddress } from "../usegpt/library-access.js";
-import { libraryRuntime, startLibrary, stopLibrary, verifyLibrary } from "../usegpt/library-service.js";
-import { prepareSaveDirectory } from "../usegpt/named-files.js";
-import { saveUseGptConfig, removeUseGptConfig } from "../config/usegpt.js";
-import { UseGptConfigSchema, USEGPT_API_KEY_VARIABLE } from "../config/schema.js";
 import type { ArkSpacePaths } from "../config/paths.js";
 import type { Op } from "./controller.js";
 
-export type OpResult = { ok: true; detail?: string; clipboardConfig?: string } | { ok: false; reason: string };
+export type OpResult = { ok: true; detail?: string } | { ok: false; reason: string };
 
 export async function runOp(paths: ArkSpacePaths, environment: NodeJS.ProcessEnv, op: Op): Promise<OpResult> {
   try {
@@ -64,48 +59,7 @@ export async function runOp(paths: ArkSpacePaths, environment: NodeJS.ProcessEnv
       }
       case "nitterRemove": await removeNitterConnection(paths); return { ok: true };
       case "nitterKeyRemove": await removeConnectionKey(paths, "nitter", environment); return { ok: true };
-      case "remoteLibrary": {
-        const value = op.value ?? "";
-        switch (op.action) {
-          case "verify": await verifyLibrary(paths.home); break;
-          case "start": await startLibrary({ ...environment, ARKSPACE_HOME: paths.home }); break;
-          case "stop": await stopLibrary(paths.home); break;
-          case "revoke": await revokeAgent(paths.home, value); break;
-          case "copy":
-          case "issue": {
-            const { url } = await libraryAccess(paths.home);
-            if (!url) return { ok: false, reason: "Set a reachable Agent URL first." };
-            const token = op.action === "issue" ? await issueAgent(paths.home, value) : "<Agent token>";
-            return { ok: true, clipboardConfig: JSON.stringify({ type: "http", url, headers: { Authorization: `Bearer ${token}` } }, null, 2) };
-          }
-          default:
-            if (op.action !== "url" && await libraryRuntime(paths.home)) return { ok: false, reason: "Stop the read service before changing its listen address." };
-            try { await setLibraryAddress(paths.home, op.action, value); } catch { return { ok: false, reason: "Enter a valid IP, port or full HTTP(S) URL ending in /mcp." }; }
-        }
-        return { ok: true };
-      }
-      case "usegptSave": {
-        const config = await loadConfig(paths.config);
-        const saved = config.connections?.usegpt;
-        // same field set as the retired v1 shell: legacy CDP keys are dropped on save
-        const parsed = UseGptConfigSchema.safeParse({
-          enabled: saved?.enabled ?? true,
-          tunnelId: op.field === "tunnelId" ? op.value : saved?.tunnelId,
-          saveDirectory: op.field === "saveDirectory" ? op.value : saved?.saveDirectory,
-          dataDir: op.field === "dataDir" ? op.value : saved?.dataDir,
-          apiKeyRef: `env:${USEGPT_API_KEY_VARIABLE}`,
-        });
-        if (!parsed.success) return { ok: false, reason: "Use a tunnel_ ID and an absolute local data directory." };
-        if (op.field === "saveDirectory") {
-          try { await prepareSaveDirectory(op.value); } catch { return { ok: false, reason: "Choose a writable file save folder." }; }
-        }
-        await saveUseGptConfig(paths, parsed.data);
-        return { ok: true };
-      }
       case "wekKeyRemove": await removeConnectionKey(paths, "weknora", environment); return { ok: true };
-      case "usegptKeyRemove": await removeConnectionKey(paths, "usegpt", environment); return { ok: true };
-      case "usegptKey": await saveUseGptKey(paths, op.secret, op.replaceSavedKey === true, environment); return { ok: true };
-      case "usegptUnlink": await removeUseGptConfig(paths); return { ok: true };
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "unexpected error";

@@ -4,14 +4,12 @@
  * command execution and feeds results back as plain events, so every
  * transition (including all form/draft/modal flows) is unit-testable.
  */
-import { isAbsolute } from "node:path";
 import type { ProviderId } from "../protocol/types.js";
 import type { SetupSnapshot, WeknoraConnectionSnapshot, NitterConnectionSnapshot } from "../config/manage.js";
 import { msg } from "./messages.js";
 import type { TuiLang } from "./messages.js";
 import { editForm, type FormEdit } from "./form-input.js";
-import type { ConnectionId, UseGptStatus } from "../diagnostics/services.js";
-export type { UseGptStatus } from "../diagnostics/services.js";
+import type { ConnectionId } from "../diagnostics/services.js";
 
 import { CONTEXT, ORDER_TAB, SETUP_GOALS, contextDefinition, contextForPage, isProviderContext, pageTabs, providerForContext, serviceLabel, type Page } from "./contexts.js";
 export { ORDER_TAB, pageTabs } from "./contexts.js";
@@ -19,7 +17,7 @@ export type { Page } from "./contexts.js";
 
 export type Region = "top" | "menu" | "content";
 export type Mode = "browse" | "form";
-export const MENU_VALUES = ["providers", "social", "knowledge", "tools", "settings", "exit"] as const;
+export const MENU_VALUES = ["providers", "social", "knowledge", "settings", "exit"] as const;
 
 export function selectedTab(state: State): number {
   return state.page === "config" ? ORDER_TAB : state.context;
@@ -53,13 +51,13 @@ export interface TestRun {
 }
 
 export interface FormState {
-  provider: ProviderId | "weknora" | "nitter" | "usegpt";
+  provider: ProviderId | "weknora" | "nitter";
   reference: string | null;  // null = add, otherwise edit existing local key (or old instance URL)
   draft: string;             // typed value; secrets only ever held in memory (ADR 0016)
   caret?: number;            // grapheme offset; absent means end of the draft
   original?: string;         // prefilled value of an edit form; Esc discards silently while draft still equals it
   typing: boolean;           // Enter starts editing, Enter commits, Esc reverts
-  intent: "remoteField" | "key" | "instAdd" | "instEdit" | "cidrAdd" | "cidrEdit" | "wekUrl" | "wekKey" | "wekKb" | "nitterUrl" | "nitterKey" | "usegptTunnel" | "usegptDir" | "usegptFiles" | "usegptKey";
+  intent: "key" | "instAdd" | "instEdit" | "cidrAdd" | "cidrEdit" | "wekUrl" | "wekKey" | "wekKb" | "nitterUrl" | "nitterKey";
   field: "secret" | "url" | "cidr" | "text";
   pending?: { url: string; oldUrl?: string | undefined }; // cidr second step carries the staged endpoint
   current?: CurrentValue | undefined; // masked current value of an edited key; Ctrl-R reveals it
@@ -103,11 +101,9 @@ export interface State {
   orderDraft: ProviderId[] | null;
   diagnostics: DiagEntry[];
   testing: TestRun | null;   // live key/pool test in flight (host owns the abort)
-  svcBusy: string | null;    // connection service action in flight (start/stop/verify)
+  svcBusy: string | null;    // connection service action in flight (verify)
   weknora: WeknoraConnectionSnapshot | null;
   nitter: NitterConnectionSnapshot | null;
-  usegpt: UseGptStatus | null;
-  usegptOperation?: string;
   connectionErrors?: ConnectionId[];
   connectionVerifications?: Partial<Record<VerifiedConnection, ConnectionVerification>>;
 }
@@ -129,13 +125,7 @@ export type Op =
   | { kind: "nitterSave"; field: "url" | "key"; value: string; reuseSavedKey: boolean; secret?: string; replaceSavedKey?: boolean }
   | { kind: "nitterRemove" }
   | { kind: "nitterKeyRemove" }
-  | { kind: "wekKeyRemove" }
-  // P6 connection parity writes (port of the retired v1 shells)
-  | { kind: "remoteLibrary"; action: "verify" | "copy" | "start" | "stop" | "host" | "port" | "url" | "issue" | "revoke"; value?: string }
-  | { kind: "usegptSave"; field: "tunnelId" | "dataDir" | "saveDirectory"; value: string }
-  | { kind: "usegptKey"; secret: string; replaceSavedKey?: boolean }
-  | { kind: "usegptKeyRemove" }
-  | { kind: "usegptUnlink" };
+  | { kind: "wekKeyRemove" };
 
 export type Event =
   | { type: "data"; snapshot: SetupSnapshot }
@@ -178,19 +168,17 @@ export type Event =
   | { type: "testResult"; provider: string; entry: DiagEntry }
   | { type: "testEnd"; cancelled: boolean }
   // P4 connection events
-  | { type: "connData"; weknora: WeknoraConnectionSnapshot | null; nitter: NitterConnectionSnapshot | null; usegpt: UseGptStatus | null; errors?: ConnectionId[] }
+  | { type: "connData"; weknora: WeknoraConnectionSnapshot | null; nitter: NitterConnectionSnapshot | null; errors?: ConnectionId[] }
   | { type: "connectionVerifyStart"; connection: VerifiedConnection }
   | { type: "connectionVerifyResult"; connection: VerifiedConnection; result: ConnectionVerification }
-  | { type: "usegptOperation"; text: string }
-  | { type: "usegptDiagnosis"; issues: string[] }
-  | { type: "serviceBusy"; on: boolean; installingTunnel?: boolean };
+  | { type: "serviceBusy"; on: boolean };
 
 export type Effect =
   | { type: "exit" }
   | { type: "op"; op: Op }
   | { type: "formCurrent"; provider: string; reference: string }
   | { type: "testRun"; provider: ProviderId; mode: "pool" | "allKeys"; references: string[] }
-  | { type: "service"; action: "wekVerify" | "nitterVerify" | "usegptDiagnose" | "usegptHubStart" | "usegptHubStop" | "usegptTunnelStart" | "usegptTunnelInstallStart" | "usegptTunnelStop" };
+  | { type: "service"; action: "wekVerify" | "nitterVerify" };
 
 export function initialState(lang: TuiLang, status: string, context: number = CONTEXT.exa): State {
   const page = contextDefinition(context)?.page ?? "providers";
@@ -198,7 +186,7 @@ export function initialState(lang: TuiLang, status: string, context: number = CO
     lang, region: isProviderContext(context) ? "top" : "content", menuCursor: MENU_VALUES.indexOf(page === "config" ? "providers" : page), page, context, row: 0,
     mode: "browse", status, statusWarn: false, loading: true, snapshot: null,
     modal: null, form: null,
-    orderDraft: null, diagnostics: [], testing: null, svcBusy: null, weknora: null, nitter: null, usegpt: null, connectionVerifications: {},
+    orderDraft: null, diagnostics: [], testing: null, svcBusy: null, weknora: null, nitter: null, connectionVerifications: {},
   };
 }
 
@@ -227,21 +215,15 @@ export function selectedConnectionKey(state: State) {
     return { provider: "nitter" as const, reference: n?.source === "environment" ? "env:NITTER_API_TOKEN" : "env:ARKSPACE_NITTER_API_TOKEN",
       hasLocal: n?.hasLocal ?? false, external: Boolean(n && n.source !== "managed"), sharedProviders: n?.sharedProviders ?? [] };
   }
-  if (state.context === CONTEXT.usegpt && state.row === 5) {
-    const u = state.usegpt;
-    return { provider: "usegpt" as const, reference: "env:CONTROL_PLANE_API_KEY", hasLocal: u?.savedKey ?? false,
-      external: u?.keySource === "environment" || u?.keySource === "invalid", sharedProviders: u?.sharedProviders ?? [] };
-  }
   return null;
 }
 
 /** Connection-page rows are either editable fields (a/e/Enter open the form) or one-shot actions (Enter). */
 export function connectionRow(state: State): { kind: "edit"; filled: boolean } | { kind: "action" } | null {
-  const w = state.weknora, n = state.nitter, u = state.usegpt;
+  const w = state.weknora, n = state.nitter;
   const fields: Record<number, Record<number, unknown>> = {
     [CONTEXT.weknora]: { 0: w?.baseUrl, 1: w?.hasLocal, 2: w?.defaultKnowledgeBaseId },
     [CONTEXT.nitter]: { 0: n?.baseUrl, 1: n?.hasLocal },
-    [CONTEXT.usegpt]: { 3: u?.tunnelId, 4: u?.dataDir, 5: u?.savedKey, 7: u?.saveDirectory },
   };
   const page = fields[state.context];
   if (!page) return null;
@@ -299,7 +281,7 @@ function connectionData(state: State, event: Extract<Event, { type: "connData" }
     if (Boolean(before) !== Boolean(after) || event.errors?.includes(id) || before && after && (before.baseUrl !== after.baseUrl || before.source !== after.source
       || before.hasLocal !== after.hasLocal || before.available !== after.available)) delete verifications[id];
   }
-  return { ...state, weknora: event.weknora, nitter: event.nitter, usegpt: event.usegpt, connectionErrors: event.errors ?? [], connectionVerifications: verifications };
+  return { ...state, weknora: event.weknora, nitter: event.nitter, connectionErrors: event.errors ?? [], connectionVerifications: verifications };
 }
 
 export function reduce(state: State, event: Event): { state: State; effects: Effect[] } {
@@ -312,19 +294,11 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
     }
     if (event.type === "escape") return { state: { ...state, modal: null }, effects: [] };
     if (event.type === "statusClear") return { state: { ...state, status: "", statusWarn: false }, effects: [] }; // notices age out even while a modal is open
-    if (event.type === "serviceBusy") return { state: { ...state, svcBusy: event.on ? (event.installingTunnel ? "installTunnel" : "op") : null }, effects: [] };
+    if (event.type === "serviceBusy") return { state: { ...state, svcBusy: event.on ? "op" : null }, effects: [] };
     if (event.type === "enter" || event.type === "modalPick") {
       const picked = modal.items[modal.cursor] ?? modal.items[0]!;
       const closed: State = { ...state, modal: null };
       switch (modal.tag) {
-        case "remoteLibrary": {
-          const action = picked.value;
-          if (action === "start" || action === "stop" || action === "verify" || action === "copy") return { state: closed, effects: [{ type: "op", op: { kind: "remoteLibrary", action } }] };
-          if (action === "revoke") return { state: { ...closed, modal: { kind: "choose", tag: "remoteRevoke", cursor: 0, title: msg(state.lang, "remoteRevoke"), items: [{ value: "", label: msg(state.lang, "keyBack") }, ...(state.usegpt?.remote?.agents ?? []).map(name => ({ value: name, label: name }))] } }, effects: [] };
-          if (["issue", "url", "port", "host"].includes(action)) return { state: withForm(closed, { provider: "usegpt", reference: action, draft: "", typing: true, intent: "remoteField", field: "text" }), effects: [] };
-          return { state: closed, effects: [] };
-        }
-        case "remoteRevoke": return { state: closed, effects: picked.value ? [{ type: "op", op: { kind: "remoteLibrary", action: "revoke", value: picked.value } }] : [] };
         case "setup-goal": {
           const goal = SETUP_GOALS.find(item => item.id === picked.value);
           if (!goal) return { state: closed, effects: [] };
@@ -385,22 +359,13 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
           return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "nitterRemove" } }] : [] };
         case "nitter-key-remove":
           return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "nitterKeyRemove" } }] : [] };
-        case "usegpt-install":
-          return { state: closed, effects: picked.value === "yes" ? [{ type: "service", action: "usegptTunnelInstallStart" }] : [] };
-        case "wek-verify": case "usegpt-hub": case "usegpt-tunnel":
+        case "wek-verify":
           if (picked.value !== "yes") return { state: closed, effects: [] };
-          return { state: closed, effects: [{ type: "service", action: modal.tag === "wek-verify" ? "wekVerify" : modal.tag === "usegpt-hub" ? (state.usegpt?.daemonRunning ? "usegptHubStop" : "usegptHubStart") : (state.usegpt?.tunnelRunning ? "usegptTunnelStop" : "usegptTunnelStart") }] };
+          return { state: closed, effects: [{ type: "service", action: "wekVerify" }] };
         case "wek-remove":
           return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "wekRemove" } }] : [] };
-        case "usegpt-key-replace":
-          if (picked.value !== "yes" || !closed.form) return { state: closed, effects: [] };
-          return { state: closed, effects: [{ type: "op", op: { kind: "usegptKey", secret: closed.form.draft, replaceSavedKey: true } }] };
         case "wek-key-remove":
           return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "wekKeyRemove" } }] : [] };
-        case "usegpt-key-remove":
-          return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "usegptKeyRemove" } }] : [] };
-        case "usegpt-unlink":
-          return { state: closed, effects: picked.value === "yes" ? [{ type: "op", op: { kind: "usegptUnlink" } }] : [] };
         case "test-scope": {
           if (picked.value === "cancel") return { state: closed, effects: [] };
           const provider = currentProvider(state);
@@ -424,7 +389,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
   if (state.testing || state.svcBusy) {
     switch (event.type) {
       case "testBegin": case "testProgress": case "testResult": case "testEnd":
-      case "serviceBusy": case "connData": case "usegptDiagnosis": case "usegptOperation":
+      case "serviceBusy": case "connData":
       case "connectionVerifyStart": case "connectionVerifyResult":
       case "notice": case "data": case "language": case "tab": case "context":
       case "contextSet": case "move": case "pageSet": case "rowSet": case "statusClear":
@@ -550,7 +515,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
         return { state: { ...state, region: hasTopStrip(state.page) ? "top" as Region : "content" as Region }, effects: [] }; // the page already followed the cursor
       }
       if (state.page === "settings") return reduce(state, { type: "languageApply" });
-      if (state.page === "knowledge" || state.page === "tools" || state.page === "social") {
+      if (state.page === "knowledge" || state.page === "social") {
         return connectionEnter(state);
       }
       return { state, effects: [] };
@@ -624,14 +589,8 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
       return { state: { ...state, connectionVerifications: { ...state.connectionVerifications, [event.connection]: event.result } }, effects: [] };
     case "connData":
       return { state: connectionData(state, event), effects: [] };
-    case "usegptOperation":
-      return { state: { ...state, usegptOperation: event.text }, effects: [] };
-    case "usegptDiagnosis": {
-      const note = event.issues.length ? event.issues.join("\n") : msg(state.lang, "svcDiagClean");
-      return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "usegptDiagTitle"), note, items: [{ value: "cancel", label: msg(state.lang, "keyBack") }], cursor: 0, tag: "usegpt-diagnose" } }, effects: [] };
-    }
     case "serviceBusy":
-      return { state: { ...state, svcBusy: event.on ? (event.installingTunnel ? "installTunnel" : "op") : null, status: event.on ? msg(state.lang, "svcBusy") : state.status === msg(state.lang, "svcBusy") ? "" : state.status }, effects: [] };
+      return { state: { ...state, svcBusy: event.on ? "op" : null, status: event.on ? msg(state.lang, "svcBusy") : state.status === msg(state.lang, "svcBusy") ? "" : state.status }, effects: [] };
 
     case "goalIntent": {
       if (state.loading || !state.snapshot) return { state, effects: [] };
@@ -685,7 +644,7 @@ export function reduce(state: State, event: Event): { state: State; effects: Eff
         if (connection.external) return notice(state, msg(state.lang, "envGuarded"), true);
         if (connection.sharedProviders.length) return notice(state, msg(state.lang, "sharedGuarded"), true);
         if (!connection.hasLocal) return notice(state, msg(state.lang, "previewMissing"), true);
-        return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "removeConfirm", { ref: connection.reference }), note: msg(state.lang, "connectionKeyRemoveConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: connection.provider === "weknora" ? "wek-key-remove" : connection.provider === "nitter" ? "nitter-key-remove" : "usegpt-key-remove" } }, effects: [] };
+        return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "removeConfirm", { ref: connection.reference }), note: msg(state.lang, "connectionKeyRemoveConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: connection.provider === "weknora" ? "wek-key-remove" : "nitter-key-remove" } }, effects: [] };
       }
       if (state.context === CONTEXT.searxng) {
         const provider = currentProvider(state);
@@ -833,27 +792,11 @@ function formSaveEvent(state: State, form: FormState): { state: State; effects: 
       return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "nitterSave", field: "key", value: form.draft, reuseSavedKey: false } }] };
     case "wekKb":
       return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "wekSave", field: "kb", value: draft, reuseSavedKey: false } }] };
-    case "usegptTunnel":
-      if (!/^tunnel_[A-Za-z0-9_-]{8,128}$/.test(draft)) return notice(state, msg(state.lang, "usegptTunnelInvalid"), true);
-      return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "usegptSave", field: "tunnelId", value: draft } }] };
-    case "remoteField": {
-      const action = form.reference;
-      if (action !== "issue" && action !== "url" && action !== "host" && action !== "port") return { state, effects: [] };
-      return { state: { ...state, form: null, mode: "browse" }, effects: [{ type: "op", op: { kind: "remoteLibrary", action, value: draft } }] };
-    }
-    case "usegptFiles":
-    case "usegptDir":
-      if (!isAbsolute(draft) || /[\u0000-\u001f\u007f]/.test(draft) || draft.split(/[\\/]+/).includes("..")) return notice(state, msg(state.lang, "usegptDirInvalid"), true);
-      return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "usegptSave", field: form.intent === "usegptFiles" ? "saveDirectory" : "dataDir", value: draft } }] };
-    case "usegptKey":
-      if (!form.draft) return notice(state, msg(state.lang, "emptySecret"), true);
-      if (state.usegpt?.savedKey) return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "overwriteConfirm", { ref: "env:CONTROL_PLANE_API_KEY" }), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-key-replace" } }, effects: [] };
-      return { state: { ...state, form: null, mode: "browse" as Mode }, effects: [{ type: "op", op: { kind: "usegptKey", secret: form.draft } }] };
   }
 }
 
-function connectionKeyIntent(provider: "weknora" | "nitter" | "usegpt"): FormState["intent"] {
-  return provider === "weknora" ? "wekKey" : provider === "nitter" ? "nitterKey" : "usegptKey";
+function connectionKeyIntent(provider: "weknora" | "nitter"): FormState["intent"] {
+  return provider === "weknora" ? "wekKey" : "nitterKey";
 }
 
 /** True when the page's endpoint is managed outside Setup (environment or conflicting), so its rows cannot be changed here. */
@@ -910,31 +853,5 @@ function connectionEnterRaw(state: State): { state: State; effects: Effect[] } {
     }
     return { state, effects: [] };
   }
-  const u = state.usegpt;
-  switch (state.row) {
-    case 0:
-      if (!u?.daemonRunning && !u?.configured) return notice(state, msg(state.lang, "usegptConfigureFirst"), true);
-      return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "rowHub"), note: msg(state.lang, u.daemonRunning ? "hubStopConsent" : "hubStartConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-hub" } }, effects: [] };
-    case 1:
-      if (!u?.tunnelRunning && !u?.configured) return notice(state, msg(state.lang, "usegptConfigureFirst"), true);
-      if (!u.tunnelRunning && u.client?.status === "invalid") return { state: { ...state, usegptOperation: msg(state.lang, "tunnelClientInvalid") }, effects: [] };
-      if (!u.tunnelRunning && u.client?.status === "missing") {
-        const plan = u.client.plan;
-        if (!plan.supported) return { state: { ...state, usegptOperation: plan.guidance }, effects: [] };
-        return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "tunnelInstallTitle"), note: msg(state.lang, "tunnelInstallConsent", { version: plan.version, path: plan.path, url: plan.url }), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-install" } }, effects: [] };
-      }
-      return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "rowTunnel"), note: msg(state.lang, u.tunnelRunning ? "tunnelStopConsent" : "tunnelStartConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-tunnel" } }, effects: [] };
-    case 2: return { state, effects: [{ type: "service", action: "usegptDiagnose" }] };
-    case 3: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptTunnel", field: "text", ...(u?.tunnelId ? { previous: u.tunnelId } : {}) }), effects: [] };
-    case 4: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptDir", field: "text", ...(u?.dataDir ? { previous: u.dataDir } : {}) }), effects: [] };
-    case 5: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptKey", field: "secret" }), effects: [] };
-    case 8: {
-      const remote = u?.remote;
-      const actions = [remote?.running ? "stop" : "start", "url", "host", "port", "issue", "revoke", "copy", "verify"];
-      return { state: { ...state, modal: { kind: "choose", title: msg(state.lang, "remoteLibrary"), note: msg(state.lang, "remoteDetails", { listen: `${remote?.host ?? "127.0.0.1"}:${remote?.port ?? 8787}`, url: remote?.url || "-", agents: remote?.agents.join(", ") || "-" }), items: [{ value: "cancel", label: msg(state.lang, "keyBack") }, ...actions.map(value => ({ value, label: msg(state.lang, `remote_${value}`) }))], cursor: 0, tag: "remoteLibrary" } }, effects: [] };
-    }
-    case 7: return { state: withForm(state, { provider: "usegpt", reference: null, draft: "", typing: true, intent: "usegptFiles", field: "text", ...(u?.saveDirectory ? { previous: u.saveDirectory } : {}) }), effects: [] };
-    case 6: return { state: { ...state, modal: { kind: "confirm", title: msg(state.lang, "rowRestoreUseGpt"), note: msg(state.lang, "usegptRestoreConsent"), items: CONFIRM_ITEMS(state.lang), cursor: 0, tag: "usegpt-unlink" } }, effects: [] };
-    default: return { state, effects: [] };
-  }
+  return { state, effects: [] };
 }

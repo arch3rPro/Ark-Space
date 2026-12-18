@@ -62,8 +62,9 @@ describe("goal selection", () => {
 });
 
 it("uses one catalog for deep links, labels, grouping and connection row counts", () => {
-  expect(SERVICE_CONTEXTS.filter(context => context.service)).toHaveLength(7);
-  expect(new Set(SERVICE_CONTEXTS.map(context => context.index)).size).toBe(8);
+  expect(SERVICE_CONTEXTS.filter(context => context.service)).toHaveLength(6);
+  expect(SETUP_GOALS.map(goal => goal.id)).toEqual(["web", "social", "knowledge"]);
+  expect(new Set(SERVICE_CONTEXTS.map(context => context.index)).size).toBe(7);
   for (const definition of SERVICE_CONTEXTS) {
     expect(contextLabel(definition.index)).toBe(definition.label);
     expect(pageTabs(definition.page)).toContain(definition.index);
@@ -102,19 +103,13 @@ it("distinguishes saving a key, enabling the provider and including it in automa
   expect(serviceGuidance(searxng)?.next).toBe("nextInstance");
 });
 
-it("distinguishes connection configuration, local services and a real ChatGPT completion check", () => {
+it("distinguishes missing connection settings from readiness to verify", () => {
   const state = { ...empty(), context: CONTEXT.weknora };
   expect(serviceGuidance(state)?.next).toBe("nextEndpoint");
   state.weknora = { baseUrl: "https://fixture.invalid/api/v1", allowRanges: [], source: "managed", hasLocal: false, available: false, status: "missing", sharedProviders: [], warnings: [] };
   expect(serviceGuidance(state)?.next).toBe("nextConnectionKey");
   state.weknora.available = true;
   expect(serviceGuidance(state)?.next).toBe("nextConnectionReady");
-  const tools = { ...empty(), context: CONTEXT.usegpt };
-  expect(serviceGuidance(tools)?.next).toBe("nextUsegptConfig");
-  tools.usegpt = { configured: true, daemonRunning: false, tunnelRunning: false, issues: [], keySource: "file", savedKey: true };
-  expect(serviceGuidance(tools)?.next).toBe("nextUsegptStart");
-  tools.usegpt.daemonRunning = tools.usegpt.tunnelRunning = true;
-  expect(serviceGuidance(tools)?.next).toBe("nextUsegptReady");
 });
 
 it.each(["en", "zh"] as const)("renders %s capability and next-step guidance without a new menu destination", lang => {
