@@ -55,6 +55,22 @@ describe("canonical Skill guidance", () => {
     }
   });
 
+  it("defines askme restatement triggers and keeps restatement separate from execution", async () => {
+    const content = await readFile(resolve(skillsRoot, "askme/SKILL.md"), "utf8");
+    const fixtures = JSON.parse(
+      await readFile(resolve("tests/fixtures/skill-activation.json"), "utf8"),
+    ) as ActivationFixtures;
+    const positive = fixtures.askme?.positive ?? [];
+    expect(positive).toContain("Restate in your own words what you think my goals are and what the problem i'm trying to solve is.");
+    expect(content).toContain("Restate the user's goals and problem");
+    expect(content).toContain("This request does not require ambiguity or conflict.");
+    expect(content).toContain("Do not begin implementation, ask a new interview question, or treat the restatement as authorization for side effects");
+    expect(content).toContain("A restatement-only request does not enter this loop");
+    const recovery = await readFile(resolve(skillsRoot, "askme/references/recovery.md"), "utf8");
+    expect(recovery).toContain("Restatement request");
+    expect(recovery).toContain("Do not treat the request as implementation authorization");
+  });
+
   it("keeps gh-repo acquisition/discussion triggers and report evidence explicit", async () => {
     const content = await readFile(resolve(skillsRoot, "gh-repo/SKILL.md"), "utf8");
     expect(content).toMatch(/READ \[remote acquisition\]\(references\/acquisition\.md\)/);

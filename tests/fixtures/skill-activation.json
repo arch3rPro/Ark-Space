@@ -3,12 +3,18 @@
     "positive": [
       "Before implementing, ask me the questions that would change the requirements and define done.",
       "You misunderstood my request; recover the agreed constraints and clarify the execution direction.",
-      "I need both zero downtime and removal of the existing API; clarify the conflicting requirements."
+      "I need both zero downtime and removal of the existing API; clarify the conflicting requirements.",
+      "Restate in your own words what you think my goals are and what the problem i'm trying to solve is.",
+      "Before changing anything, summarize your understanding of my desired outcome, scope, and constraints.",
+      "Tell me what you believe I have asked for and identify anything that remains undecided."
     ],
     "negative": [
       "Fetch this exact public URL and return its main content.",
       "Explain the difference between TCP and UDP with a short example.",
-      "Rename this local variable from count to itemCount without changing behavior."
+      "Rename this local variable from count to itemCount without changing behavior.",
+      "Summarize this technical document without inferring my project goals or requirements.",
+      "List the acceptance criteria already written in this supplied issue without changing them.",
+      "Rewrite this paragraph for clarity while preserving its existing meaning."
     ]
   },
   "web": {

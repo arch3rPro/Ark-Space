@@ -1,6 +1,6 @@
 ---
 name: askme
-description: Clarify consequential requirement ambiguity and resolve conflicting constraints. Use when the user requests an interview, reports misunderstanding, or execution drifts from agreed requirements.
+description: Restate the user's goals and problem, clarify consequential requirement ambiguity, and recover from conflicting constraints or execution drift. Use when the user asks what you understand, requests a summary before action, requests an interview, reports misunderstanding, or execution drifts from agreed requirements.
 compatibility: Requires conversational follow-up; read/search tools help inspect supplied context. No arks CLI, network, credentials, system packages, or sibling Skills required. Intended for Claude Code, Codex CLI, and compatible Agent hosts; plain-text questions work without a structured question tool.
 ---
 
@@ -8,7 +8,26 @@ compatibility: Requires conversational follow-up; read/search tools help inspect
 
 Establish an executable understanding, preserve it across turns, and continue the original task once consequential ambiguity is resolved.
 
-## 1. Recover the task
+## 1. Recognize and recover the task
+
+Choose the mode that matches the user's request before deciding whether to ask questions.
+
+### Restate the current understanding
+
+Activate this mode when the user asks what you understand, asks for a restatement in your own words, requests a summary of their goals and problem, or wants the requirements repeated before action. This request does not require ambiguity or conflict.
+
+First provide a compact understanding that separates:
+
+- **Goal:** the result the user wants
+- **Problem:** the situation or obstacle the user is trying to solve
+- **Scope:** included work and explicit exclusions
+- **Constraints:** hard requirements and softer preferences
+- **Acceptance:** observable evidence that the result is complete
+- **Open items:** decisions that remain unresolved
+
+Use the conversation, supplied material, and relevant project rules as evidence. Mark assumptions and unknowns clearly. Do not begin implementation, ask a new interview question, or treat the restatement as authorization for side effects unless the user also requests that action. If the user asks to continue after the restatement, move to the smallest applicable clarification or execution step.
+
+### Recover the task
 
 Read the conversation, supplied material, and relevant project rules. Check accessible facts with available tools; ask the user for decisions and preferences that cannot be looked up. Treat missing or truncated context as unknown.
 
@@ -26,7 +45,7 @@ When the user reports drift, requirements conflict, or a challenge or hypothetic
 
 ## 2. Resolve consequential uncertainty
 
-Identify which unknown would change the deliverable, scope, implementation, side effects, or acceptance criteria. Proceed directly when none remains. Use stated, reasonable defaults for reversible details; wait for answers to unresolved consequential choices. Continue independent authorized work when it cannot prejudge those answers.
+Identify which unknown would change the deliverable, scope, implementation, side effects, or acceptance criteria. Proceed directly when none remains. If the user requested a restatement, provide it even when no uncertainty remains. Use stated, reasonable defaults for reversible details; wait for answers to unresolved consequential choices. Continue independent authorized work when it cannot prejudge those answers.
 
 Choose the smallest useful method:
 
@@ -38,7 +57,7 @@ Select only methods that address the current gap. Finish this step with a questi
 
 ## 3. Run the interview loop
 
-When an interview is requested or a consequential gap remains, enter a loop and stay in it across turns:
+When an interview is requested or a consequential gap remains, enter a loop and stay in it across turns. A restatement-only request does not enter this loop unless the user also asks for clarification or continuation.
 
 1. Reclassify the latest answer and update only the affected item.
 2. Check the stop conditions. If they are satisfied, state the compact understanding and continue; do not ask another question.
@@ -68,7 +87,7 @@ Remaining assumption or blocking choice: ...
 Next action: ...
 ```
 
-Omit empty or just-confirmed fields; use one sentence for a narrow gap. Wait only for a blocking user choice, or when the user explicitly requires final confirmation before execution. Otherwise, once the stop conditions are satisfied, continue the authorized task in the same turn without an additional approval gate.
+Omit empty or just-confirmed fields; use one sentence for a narrow gap. For a restatement-only request, stop after the understanding is presented unless the user asks for another step. Wait only for a blocking user choice, or when the user explicitly requires final confirmation before execution. Otherwise, once the stop conditions are satisfied, continue the authorized task in the same turn without an additional approval gate.
 
 During execution, compare consequential choices and results against the agreed requirements. Use recovery for concrete discrepancies. Complete the original task against its acceptance criteria and report actual verification and unresolved gaps.
 

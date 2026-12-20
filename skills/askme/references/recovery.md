@@ -12,6 +12,7 @@ Identify what the user is doing before updating the task. Use meaning and contex
 | Preference: “I would rather keep it simple.” | Record the preference; explain any conflict with a hard requirement. |
 | Explicit change: “Use B instead; speed now takes priority.” | Update the decision and priority, retaining unrelated constraints. |
 | Ambiguous conflict: “Delete the old table,” after “No downtime.” | Establish whether the proposed action can satisfy the constraint; if not, ask which requirement governs before the conflicting action. |
+| Restatement request: “What do you think I am asking for?” | Provide a compact understanding of the goal, problem, scope, constraints, acceptance, and open items. Do not treat the request as implementation authorization or invent a blocking question. |
 | Drift report: “This isn't what I asked for.” | Compare the result to the user's stated requirements and identify the mismatch. |
 
 If compatibility with a hard constraint cannot be established, pause the conflicting action and clarify whether that constraint still governs; do not infer its withdrawal from the proposal alone.
