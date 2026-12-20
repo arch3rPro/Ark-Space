@@ -1,0 +1,43 @@
+{
+  "version": "0.5.0",
+  "commit": "26029630549448c9767e879bad2491c94bb81a83",
+  "artifact": "arkspace-cli-0.5.0.tgz",
+  "bytes": 366516,
+  "files": 306,
+  "sha256": "fbc337790a34bc2197e83ffe031457c147462ea3b57324e481d0e5eae68ca52e",
+  "localChecksPassed": [
+    "check",
+    "verify:release",
+    "test:hosts",
+    "test:setup",
+    "generate:schemas and Git comparison",
+    "exact candidate offline install and CLI/MCP smoke"
+  ],
+  "testsPassed": 783,
+  "linuxPty": {
+    "source": 146,
+    "installed": 146
+  },
+  "exactArtifactOfflineInstall": "0.5.0-installed-smoke.json",
+  "formalPublication": {
+    "npm": true,
+    "gitTag": "v0.5.0",
+    "githubRelease": "https://github.com/arch3rPro/Ark-Space/releases/tag/v0.5.0"
+  },
+  "credentialedProviderE2E": "not run because it requires dedicated credentials, charges, a public webhook, and dashboard cleanup",
+  "hostedCi": {
+    "url": "https://github.com/arch3rPro/Ark-Space/actions/runs/50608295265",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "jobs": {
+      "Committed Protocol schemas": "success",
+      "Linux x64 / Node 22": "success",
+      "Linux x64 / Node 24": "success",
+      "Windows x64 / Node 22": "success",
+      "macOS x64 / Node 22": "success",
+      "macOS arm64 / Node 22": "cancelled",
+      "Linux arm64 / Node 22": "success"
+    }
+  },
+  "integrity": "sha512-IrAYUaZ7AfAiK+zQvnjs9Wa1icgoQcJVpKLkvhlSw1h7Z8eHw9vpbj0kK2WUFnjS/RU5r4JA3WREKLFhIbNkbg=="
+}
