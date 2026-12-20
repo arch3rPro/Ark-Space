@@ -2,34 +2,7 @@ import { ProviderError } from "../errors/provider-error.js";
 import { withFileLock, writeJsonAtomic } from "../io/json-store.js";
 import type { KeyId } from "../protocol/types.js";
 import { loadState } from "../key-pool/key-pool.js";
-import type { BrowserSessionOwner, FirecrawlMonitorOwner, MonitorOwner } from "./schema.js";
-
-export async function putBrowserOwner(
-  statePath: string,
-  sessionId: string,
-  owner: BrowserSessionOwner,
-): Promise<void> {
-  await mutateState(statePath, (state) => {
-    state.resources.browserSessions[sessionId] = owner;
-  });
-}
-
-export async function getBrowserOwner(statePath: string, sessionId: string): Promise<BrowserSessionOwner> {
-  const owner = (await loadState(statePath)).resources.browserSessions[sessionId];
-  if (!owner) throw unknownResource("browser session", sessionId);
-  return owner;
-}
-
-export async function listBrowserOwners(statePath: string): Promise<Array<{ sessionId: string } & BrowserSessionOwner>> {
-  const owners = (await loadState(statePath)).resources.browserSessions;
-  return Object.entries(owners).map(([sessionId, owner]) => ({ sessionId, ...owner }));
-}
-
-export async function removeBrowserOwner(statePath: string, sessionId: string): Promise<void> {
-  await mutateState(statePath, (state) => {
-    delete state.resources.browserSessions[sessionId];
-  });
-}
+import type { FirecrawlMonitorOwner, MonitorOwner } from "./schema.js";
 
 export async function putMonitorOwner(
   statePath: string,

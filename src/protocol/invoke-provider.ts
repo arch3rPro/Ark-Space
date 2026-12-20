@@ -1,4 +1,3 @@
-import { executeBrowserClose, executeBrowserInteract, executeBrowserOpen, executeBrowserSnapshot, executeBrowserStatus } from "../capabilities/browser.js";
 import { executeCodeContext } from "../capabilities/code-context.js";
 import { executeMonitorCreate, executeMonitorDelete, executeMonitorList, executeMonitorPause, executeMonitorResume, executeMonitorRunGet, executeMonitorRuns, executeMonitorStatus, executeMonitorTrigger, executeMonitorUpdate } from "../capabilities/monitor.js";
 import { executeResearch } from "../capabilities/research.js";
@@ -17,7 +16,7 @@ import { loadConfig } from "../config/store.js";
 import { loadCredentialEnvironment } from "../config/credentials.js";
 import { ProviderError } from "../errors/provider-error.js";
 import { createCodeContextProviderRegistry, createCrawlProviderRegistry, createExtractProviderRegistry, createFetchProviderRegistry, createMapProviderRegistry, createRelatedProviderRegistry, createResearchProviderRegistry, createSearchProviderRegistry } from "../providers/registry.js";
-import { parseBrowserCloseRequest, parseBrowserInteractRequest, parseBrowserOpenRequest, parseBrowserSnapshotRequest, parseBrowserStatusRequest, parseMonitorCreateRequest, parseMonitorDeleteRequest, parseMonitorListRequest, parseMonitorPauseRequest, parseMonitorResumeRequest, parseMonitorRunGetRequest, parseMonitorRunsRequest, parseMonitorStatusRequest, parseMonitorTriggerRequest, parseMonitorUpdateRequest } from "./resource-schema.js";
+import { parseMonitorCreateRequest, parseMonitorDeleteRequest, parseMonitorListRequest, parseMonitorPauseRequest, parseMonitorResumeRequest, parseMonitorRunGetRequest, parseMonitorRunsRequest, parseMonitorStatusRequest, parseMonitorTriggerRequest, parseMonitorUpdateRequest } from "./resource-schema.js";
 import { parseCodeContextRequest, parseResearchRequest, parseWebCrawlRequest, parseWebExtractRequest, parseWebContentGetRequest, parseWebFetchRequest, parseWebMapRequest, parseWebRelatedRequest, parseWebSearchRequest } from "./schema.js";
 import { parseSiteMonitorCheckGetRequest, parseSiteMonitorChecksRequest, parseSiteMonitorCreateRequest, parseSiteMonitorDeleteRequest, parseSiteMonitorListRequest, parseSiteMonitorPauseRequest, parseSiteMonitorResumeRequest, parseSiteMonitorStatusRequest, parseSiteMonitorTriggerRequest, parseSiteMonitorUpdateRequest } from "./site-monitor-schema.js";
 import { X_CAPABILITIES, type XCapability } from "./x-schema.js";
@@ -42,11 +41,6 @@ export async function invokeProvider(capability: Capability, request: unknown, p
     case "web.extract": return executeWebExtract(parseWebExtractRequest(request).input, { config, statePath: paths.state, providers: createExtractProviderRegistry(), ...(options.environment ? { environment: options.environment } : {}), ...(options.signal ? { signal: options.signal } : {}) });
     case "code.context": return executeCodeContext(parseCodeContextRequest(request).input, { config, statePath: paths.state, providers: createCodeContextProviderRegistry(), ...(options.environment ? { environment: options.environment } : {}), ...(options.signal ? { signal: options.signal } : {}) });
     case "research.run": return executeResearch(parseResearchRequest(request).input, { config, statePath: paths.state, providers: createResearchProviderRegistry(), ...(options.environment ? { environment: options.environment } : {}), ...(options.signal ? { signal: options.signal } : {}) });
-    case "browser.open": return executeBrowserOpen(parseBrowserOpenRequest(request), providerContext);
-    case "browser.snapshot": return executeBrowserSnapshot(parseBrowserSnapshotRequest(request), providerContext);
-    case "browser.interact": return executeBrowserInteract(parseBrowserInteractRequest(request), providerContext);
-    case "browser.status": return executeBrowserStatus(parseBrowserStatusRequest(request), providerContext);
-    case "browser.close": return executeBrowserClose(parseBrowserCloseRequest(request), providerContext);
     case "monitor.create": return executeMonitorCreate(parseMonitorCreateRequest(request), providerContext);
     case "monitor.list": return executeMonitorList(parseMonitorListRequest(request), providerContext);
     case "monitor.status": return executeMonitorStatus(parseMonitorStatusRequest(request), providerContext);

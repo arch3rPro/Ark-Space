@@ -2,11 +2,6 @@ import { z } from "zod";
 
 import {
   PROTOCOL_VERSION,
-  type BrowserInteractInput,
-  type BrowserOpenInput,
-  type BrowserResourceInput,
-  type BrowserSessionId,
-  type BrowserSnapshotInput,
   type ConfirmedMonitorResourceInput,
   type MonitorCreateInput,
   type MonitorId,
@@ -34,37 +29,6 @@ const TimeoutSchema = z.number().int().min(1_000).max(120_000).default(30_000);
 const ConfirmedSchema = z.literal(true);
 const PeriodSchema = z.string().regex(/^(?:[1-9]\d*)(?:h|d)$/, "Period must be one duration unit such as 1h, 1d, or 1w").max(16);
 
-const BrowserOpenInputSchema = z.object({
-  url: HttpUrlSchema,
-  ttlSeconds: z.number().int().min(30).max(3_600).default(600),
-  activityTtlSeconds: z.number().int().min(10).max(3_600).default(300),
-  timeoutMs: TimeoutSchema,
-}).strict().refine((input) => input.activityTtlSeconds <= input.ttlSeconds, "activityTtlSeconds must not exceed ttlSeconds");
-
-const BrowserSnapshotInputSchema = z.object({
-  sessionId: IdSchema,
-  interactiveOnly: z.boolean().default(true),
-  timeoutMs: TimeoutSchema,
-}).strict();
-
-const BrowserActionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("navigate"), url: HttpUrlSchema }).strict(),
-  z.object({ type: z.literal("click"), ref: z.string().regex(/^@e[1-9]\d{0,5}$/) }).strict(),
-  z.object({ type: z.literal("fill"), ref: z.string().regex(/^@e[1-9]\d{0,5}$/), text: z.string().max(8_000) }).strict(),
-  z.object({ type: z.literal("press"), key: z.enum(["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Backspace", "Delete", "Space"]) }).strict(),
-  z.object({ type: z.literal("scroll"), direction: z.enum(["up", "down"]), pixels: z.number().int().min(1).max(10_000).default(500) }).strict(),
-  z.object({ type: z.literal("scrape") }).strict(),
-]);
-
-const BrowserInteractInputSchema = z.object({
-  sessionId: IdSchema,
-  action: BrowserActionSchema,
-  confirmed: ConfirmedSchema,
-  timeoutMs: TimeoutSchema,
-}).strict();
-
-const BrowserResourceInputSchema = z.object({ sessionId: IdSchema, timeoutMs: TimeoutSchema }).strict();
-
 const MonitorCreateInputSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   query: z.string().trim().min(1).max(2_000),
@@ -88,11 +52,6 @@ const MonitorListInputSchema = z.object({ limit: z.number().int().min(1).max(100
 const MonitorRunsInputSchema = MonitorResourceInputSchema.extend({ limit: z.number().int().min(1).max(100).default(20) }).strict();
 const MonitorRunGetInputSchema = MonitorResourceInputSchema.extend({ runId: IdSchema }).strict();
 
-export const BrowserOpenRequestSchema = requestSchema("browser.open", BrowserOpenInputSchema);
-export const BrowserSnapshotRequestSchema = requestSchema("browser.snapshot", BrowserSnapshotInputSchema);
-export const BrowserInteractRequestSchema = requestSchema("browser.interact", BrowserInteractInputSchema);
-export const BrowserStatusRequestSchema = requestSchema("browser.status", BrowserResourceInputSchema);
-export const BrowserCloseRequestSchema = requestSchema("browser.close", BrowserResourceInputSchema);
 export const MonitorCreateRequestSchema = requestSchema("monitor.create", MonitorCreateInputSchema);
 export const MonitorListRequestSchema = requestSchema("monitor.list", MonitorListInputSchema);
 export const MonitorStatusRequestSchema = requestSchema("monitor.status", MonitorResourceInputSchema);
@@ -105,11 +64,6 @@ export const MonitorRunsRequestSchema = requestSchema("monitor.runs", MonitorRun
 export const MonitorRunGetRequestSchema = requestSchema("monitor.run.get", MonitorRunGetInputSchema);
 
 export const ResourceInputSchemas = {
-  "browser.open": BrowserOpenInputSchema,
-  "browser.snapshot": BrowserSnapshotInputSchema,
-  "browser.interact": BrowserInteractInputSchema,
-  "browser.status": BrowserResourceInputSchema,
-  "browser.close": BrowserResourceInputSchema,
   "monitor.create": MonitorCreateInputSchema,
   "monitor.list": MonitorListInputSchema,
   "monitor.status": MonitorResourceInputSchema,
@@ -123,11 +77,6 @@ export const ResourceInputSchemas = {
 } as const;
 
 export const ResourceRequestSchemas = {
-  "browser.open": BrowserOpenRequestSchema,
-  "browser.snapshot": BrowserSnapshotRequestSchema,
-  "browser.interact": BrowserInteractRequestSchema,
-  "browser.status": BrowserStatusRequestSchema,
-  "browser.close": BrowserCloseRequestSchema,
   "monitor.create": MonitorCreateRequestSchema,
   "monitor.list": MonitorListRequestSchema,
   "monitor.status": MonitorStatusRequestSchema,
@@ -140,11 +89,6 @@ export const ResourceRequestSchemas = {
   "monitor.run.get": MonitorRunGetRequestSchema,
 } as const;
 
-export function parseBrowserOpenRequest(value: unknown): BrowserOpenInput { return BrowserOpenInputSchema.parse(extract(value, "browser.open")); }
-export function parseBrowserSnapshotRequest(value: unknown): BrowserSnapshotInput { const input = BrowserSnapshotInputSchema.parse(extract(value, "browser.snapshot")); return { ...input, sessionId: input.sessionId as BrowserSessionId }; }
-export function parseBrowserInteractRequest(value: unknown): BrowserInteractInput { const input = BrowserInteractInputSchema.parse(extract(value, "browser.interact")); return { ...input, sessionId: input.sessionId as BrowserSessionId }; }
-export function parseBrowserStatusRequest(value: unknown): BrowserResourceInput { return parseBrowserResource(value, "browser.status"); }
-export function parseBrowserCloseRequest(value: unknown): BrowserResourceInput { return parseBrowserResource(value, "browser.close"); }
 export function parseMonitorCreateRequest(value: unknown): MonitorCreateInput {
   const input = MonitorCreateInputSchema.parse(extract(value, "monitor.create"));
   return { query: input.query, numResults: input.numResults, period: input.period, webhookUrl: input.webhookUrl, webhookSecretPath: input.webhookSecretPath, confirmed: true, timeoutMs: input.timeoutMs, ...(input.name ? { name: input.name } : {}) };
@@ -177,11 +121,6 @@ function requestSchema<C extends string, S extends z.ZodType>(capability: C, inp
 
 function extract(value: unknown, capability: keyof typeof ResourceRequestSchemas): unknown {
   return ResourceRequestSchemas[capability].parse(value).input;
-}
-
-function parseBrowserResource(value: unknown, capability: "browser.status" | "browser.close"): BrowserResourceInput {
-  const input = BrowserResourceInputSchema.parse(extract(value, capability));
-  return { ...input, sessionId: input.sessionId as BrowserSessionId };
 }
 
 function parseMonitorResource(value: unknown, capability: "monitor.status"): MonitorResourceInput {

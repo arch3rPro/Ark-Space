@@ -26,11 +26,6 @@ import {
   resolveWebSearchInput,
 } from "../protocol/schema.js";
 import {
-  parseBrowserCloseRequest,
-  parseBrowserInteractRequest,
-  parseBrowserOpenRequest,
-  parseBrowserSnapshotRequest,
-  parseBrowserStatusRequest,
   parseMonitorCreateRequest,
   parseMonitorDeleteRequest,
   parseMonitorListRequest,
@@ -223,48 +218,6 @@ program.command("mcp").description("Model Context Protocol transport").command("
     const { serveArkSpaceStdio } = await import("../mcp/stdio.js");
     serveArkSpaceStdio({ originalEnvironment });
   });
-
-const browserCommand = program.command("browser").description("Owned Firecrawl Browser Sandbox sessions");
-browserCommand
-  .command("open")
-  .argument("<url>", "Initial HTTP(S) URL")
-  .option("--ttl <seconds>", "Maximum session lifetime", "600")
-  .option("--activity-ttl <seconds>", "Inactivity lifetime", "300")
-  .option("--timeout-ms <milliseconds>", "Request timeout", "30000")
-  .option("--json", "Write the protocol JSON envelope")
-  .action(async (url: string, options: Record<string, unknown>) => {
-    await writeCommandResult(await runBrowserOpen(parseBrowserOpenRequest({ protocolVersion: PROTOCOL_VERSION, capability: "browser.open", input: { url, ttlSeconds: parseIntegerOption(options.ttl, "--ttl"), activityTtlSeconds: parseIntegerOption(options.activityTtl, "--activity-ttl"), timeoutMs: parseIntegerOption(options.timeoutMs, "--timeout-ms") } })), Boolean(options.json));
-  });
-browserCommand
-  .command("snapshot")
-  .argument("<session-id>")
-  .option("--all", "Include non-interactive nodes")
-  .option("--timeout-ms <milliseconds>", "Request timeout", "30000")
-  .option("--json", "Write the protocol JSON envelope")
-  .action(async (sessionId: string, options: Record<string, unknown>) => {
-    await writeCommandResult(await runBrowserSnapshot(parseBrowserSnapshotRequest({ protocolVersion: PROTOCOL_VERSION, capability: "browser.snapshot", input: { sessionId, interactiveOnly: !options.all, timeoutMs: parseIntegerOption(options.timeoutMs, "--timeout-ms") } })), Boolean(options.json), "snapshot");
-  });
-browserCommand
-  .command("act")
-  .argument("<session-id>")
-  .requiredOption("--input <path>", "JSON file containing one structured action")
-  .requiredOption("--confirm", "Confirm the exact browser action")
-  .option("--timeout-ms <milliseconds>", "Request timeout", "30000")
-  .option("--json", "Write the protocol JSON envelope")
-  .action(async (sessionId: string, options: Record<string, unknown>) => {
-    const action = await readJsonInput(String(options.input));
-    await writeCommandResult(await runBrowserInteract(parseBrowserInteractRequest({ protocolVersion: PROTOCOL_VERSION, capability: "browser.interact", input: { sessionId, action, confirmed: true, timeoutMs: parseIntegerOption(options.timeoutMs, "--timeout-ms") } })), Boolean(options.json), "output");
-  });
-for (const [name, capability, run] of [
-  ["status", "browser.status", runBrowserStatus],
-  ["close", "browser.close", runBrowserClose],
-] as const) {
-  browserCommand.command(name).argument("<session-id>").option("--timeout-ms <milliseconds>", "Request timeout", "30000").option("--json", "Write the protocol JSON envelope").action(async (sessionId: string, options: Record<string, unknown>) => {
-    const value = { protocolVersion: PROTOCOL_VERSION, capability, input: { sessionId, timeoutMs: parseIntegerOption(options.timeoutMs, "--timeout-ms") } };
-    const input = capability === "browser.status" ? parseBrowserStatusRequest(value) : parseBrowserCloseRequest(value);
-    await writeCommandResult(await run(input), Boolean(options.json));
-  });
-}
 
 const monitorCommand = program.command("monitor").description("Owned recurring Exa search monitors");
 monitorCommand
@@ -617,8 +570,6 @@ async function configureCliCommands(root: Command): Promise<void> {
     [["web", "search"], "web.search"], [["web", "related"], "web.related"], [["web", "extract"], "web.extract"],
     [["web", "fetch"], "web.fetch"], [["web", "map"], "web.map"], [["web", "crawl"], "web.crawl"],
     [["code", "context"], "code.context"], [["research", "run"], "research.run"],
-    [["browser", "open"], "browser.open"], [["browser", "snapshot"], "browser.snapshot"], [["browser", "act"], "browser.interact"],
-    [["browser", "status"], "browser.status"], [["browser", "close"], "browser.close"],
     [["monitor", "create"], "monitor.create"], [["monitor", "list"], "monitor.list"], [["monitor", "status"], "monitor.status"],
     [["monitor", "update"], "monitor.update"], [["monitor", "pause"], "monitor.pause"], [["monitor", "resume"], "monitor.resume"],
     [["monitor", "trigger"], "monitor.trigger"], [["monitor", "delete"], "monitor.delete"], [["monitor", "runs"], "monitor.runs"],
@@ -713,36 +664,6 @@ async function runMonitorRuns(input: ReturnType<typeof parseMonitorRunsRequest>)
 async function runMonitorRunGet(input: ReturnType<typeof parseMonitorRunGetRequest>) {
   const { executeMonitorRunGet } = await import("../capabilities/monitor.js");
   return executeMonitorRunGet(input, await monitorContext());
-}
-
-async function runBrowserOpen(input: ReturnType<typeof parseBrowserOpenRequest>) {
-  const paths = resolveArkSpacePaths();
-  const { executeBrowserOpen } = await import("../capabilities/browser.js");
-  return executeBrowserOpen(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
-}
-
-async function runBrowserSnapshot(input: ReturnType<typeof parseBrowserSnapshotRequest>) {
-  const paths = resolveArkSpacePaths();
-  const { executeBrowserSnapshot } = await import("../capabilities/browser.js");
-  return executeBrowserSnapshot(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
-}
-
-async function runBrowserInteract(input: ReturnType<typeof parseBrowserInteractRequest>) {
-  const paths = resolveArkSpacePaths();
-  const { executeBrowserInteract } = await import("../capabilities/browser.js");
-  return executeBrowserInteract(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
-}
-
-async function runBrowserStatus(input: ReturnType<typeof parseBrowserStatusRequest>) {
-  const paths = resolveArkSpacePaths();
-  const { executeBrowserStatus } = await import("../capabilities/browser.js");
-  return executeBrowserStatus(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
-}
-
-async function runBrowserClose(input: ReturnType<typeof parseBrowserCloseRequest>) {
-  const paths = resolveArkSpacePaths();
-  const { executeBrowserClose } = await import("../capabilities/browser.js");
-  return executeBrowserClose(input, { config: await loadConfig(paths.config), statePath: paths.state, signal: operationController.signal });
 }
 
 async function runResearch(input: ResearchInput) {

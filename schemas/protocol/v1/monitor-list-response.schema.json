@@ -115,32 +115,6 @@
                     "properties": {
                       "resource": {
                         "type": "string",
-                        "const": "browser-session"
-                      },
-                      "sessionId": {
-                        "type": "string"
-                      },
-                      "attempted": {
-                        "type": "boolean",
-                        "const": true
-                      },
-                      "ok": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "resource",
-                      "sessionId",
-                      "attempted",
-                      "ok"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "resource": {
-                        "type": "string",
                         "const": "monitor"
                       },
                       "monitorId": {
@@ -198,24 +172,6 @@
                       "resource": {
                         "type": "string",
                         "const": "research-job"
-                      },
-                      "state": {
-                        "type": "string",
-                        "const": "acceptance-unknown"
-                      }
-                    },
-                    "required": [
-                      "resource",
-                      "state"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "resource": {
-                        "type": "string",
-                        "const": "browser-session"
                       },
                       "state": {
                         "type": "string",
@@ -534,32 +490,6 @@
                     "properties": {
                       "resource": {
                         "type": "string",
-                        "const": "browser-session"
-                      },
-                      "sessionId": {
-                        "type": "string"
-                      },
-                      "attempted": {
-                        "type": "boolean",
-                        "const": true
-                      },
-                      "ok": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "resource",
-                      "sessionId",
-                      "attempted",
-                      "ok"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "resource": {
-                        "type": "string",
                         "const": "monitor"
                       },
                       "monitorId": {
@@ -617,24 +547,6 @@
                       "resource": {
                         "type": "string",
                         "const": "research-job"
-                      },
-                      "state": {
-                        "type": "string",
-                        "const": "acceptance-unknown"
-                      }
-                    },
-                    "required": [
-                      "resource",
-                      "state"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "resource": {
-                        "type": "string",
-                        "const": "browser-session"
                       },
                       "state": {
                         "type": "string",

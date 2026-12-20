@@ -362,7 +362,7 @@ function anomalyZone(state: State, provider: SetupProviderSnapshot, width: numbe
   else if (key.healthReason && key.healthReason !== "operator-disabled") rows.push(detailField(msg(state.lang, "fieldReason"), reasonText(state, key)));
   if (key.cooldownRemainingMs) rows.push(detailField(msg(state.lang, "fieldCooldownLeft"), msg(state.lang, "secondsLeft", { n: Math.ceil(key.cooldownRemainingMs / 1000) })));
   const types = key.ownedResourceTypes;
-  const parts = types ? ([[types.browserSessions, "ownedBrowser"], [types.monitors, "ownedMonitor"], [types.siteMonitors, "ownedSiteMonitor"]] as const)
+  const parts = types ? ([[types.monitors, "ownedMonitor"], [types.siteMonitors, "ownedSiteMonitor"]] as const)
     .filter(([n]) => n > 0).map(([n, k]) => msg(state.lang, k, { n })) : [];
   if (parts.length) rows.push(detailField(msg(state.lang, "fieldOwners"), parts.join(msg(state.lang, "listSep"))));
   else if (key.ownedResources > 0) rows.push(detailField(msg(state.lang, "fieldOwners"), msg(state.lang, "owned", { n: key.ownedResources })));

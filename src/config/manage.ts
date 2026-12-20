@@ -20,7 +20,7 @@ export interface SetupKeySnapshot {
   lastCheckedAt?: number; manualDisabled?: boolean; healthReason?: FailureKind | "operator-disabled"; cooldownRemainingMs?: number;
   sharedProviders?: ProviderId[];
   sharedConnections?: ("weknora" | "nitter" | "usegpt")[];
-  ownedResourceTypes?: { browserSessions: number; monitors: number; siteMonitors: number };
+  ownedResourceTypes?: { monitors: number; siteMonitors: number };
 }
 export interface SetupInstanceSnapshot {
   baseUrl: string; allowRanges: string[]; status: string; source?: "local" | "environment";
@@ -113,7 +113,6 @@ export async function getSetupSnapshot(paths: ArkSpacePaths, environment: NodeJS
             sharedProviders: PROVIDER_IDS.filter(other => other !== id && config.providers[other]?.keyRefs.some(ref => ref === reference)),
             sharedConnections: (["weknora", "nitter", "usegpt"] as const).filter(id => config.connections?.[id]?.apiKeyRef === reference || (id === "usegpt" && config.connections?.usegpt?.tokenRef === reference)),
             ownedResourceTypes: {
-              browserSessions: Object.values(state.resources.browserSessions).filter(owner => owner.provider === id && owner.keyId === keyId).length,
               monitors: Object.values(state.resources.monitors).filter(owner => owner.provider === id && owner.keyId === keyId).length,
               siteMonitors: Object.values(state.resources.siteMonitors).filter(owner => owner.provider === id && owner.keyId === keyId).length,
             } };

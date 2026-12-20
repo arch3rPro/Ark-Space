@@ -5,7 +5,6 @@ export type KeyId = Brand<string, "KeyId">;
 export type CrawlJobId = Brand<string, "CrawlJobId">;
 export type ExtractJobId = Brand<string, "ExtractJobId">;
 export type ResearchJobId = Brand<string, "ResearchJobId">;
-export type BrowserSessionId = Brand<string, "BrowserSessionId">;
 export type MonitorId = Brand<string, "MonitorId">;
 export type MonitorRunId = Brand<string, "MonitorRunId">;
 export type SiteMonitorId = Brand<string, "SiteMonitorId">;
@@ -39,11 +38,6 @@ export type Capability =
   | "web.extract"
   | "code.context"
   | "research.run"
-  | "browser.open"
-  | "browser.snapshot"
-  | "browser.interact"
-  | "browser.status"
-  | "browser.close"
   | "monitor.create"
   | "monitor.list"
   | "monitor.status"
@@ -296,59 +290,6 @@ export interface ResearchData {
   usage?: ResearchUsage;
 }
 
-export interface BrowserOpenInput {
-  url: string;
-  ttlSeconds: number;
-  activityTtlSeconds: number;
-  timeoutMs: number;
-}
-
-export interface BrowserSessionData {
-  sessionId: BrowserSessionId;
-  status: "active" | "closed" | "expired" | "unknown";
-  createdAt?: string;
-  expiresAt?: string;
-  lastActivityAt?: string;
-}
-
-export interface BrowserSnapshotInput {
-  sessionId: BrowserSessionId;
-  interactiveOnly: boolean;
-  timeoutMs: number;
-}
-
-export interface BrowserSnapshotData extends BrowserSessionData {
-  snapshot: string;
-  truncated: boolean;
-}
-
-export type BrowserAction =
-  | { type: "navigate"; url: string }
-  | { type: "click"; ref: string }
-  | { type: "fill"; ref: string; text: string }
-  | { type: "press"; key: string }
-  | { type: "scroll"; direction: "up" | "down"; pixels: number }
-  | { type: "scrape" };
-
-export interface BrowserInteractInput {
-  sessionId: BrowserSessionId;
-  action: BrowserAction;
-  confirmed: true;
-  timeoutMs: number;
-}
-
-export interface BrowserInteractData extends BrowserSessionData {
-  output: string;
-  exitCode: number;
-  killed: boolean;
-  truncated: boolean;
-}
-
-export interface BrowserResourceInput {
-  sessionId: BrowserSessionId;
-  timeoutMs: number;
-}
-
 export interface MonitorCreateInput {
   name?: string;
   query: string;
@@ -528,13 +469,11 @@ export interface ResourceSuccessEnvelope<C extends Capability, P extends Provide
 export type CleanupEvidence =
   | { resource: "crawl-job"; attempted: true; ok: boolean }
   | { resource: "research-job"; jobId: ResearchJobId; attempted: true; ok: boolean }
-  | { resource: "browser-session"; sessionId: BrowserSessionId; attempted: true; ok: boolean }
   | { resource: "monitor"; monitorId: MonitorId; attempted: true; ok: boolean }
   | { resource: "site-monitor"; monitorId: SiteMonitorId; attempted: true; ok: boolean };
 
 export type SubmissionEvidence =
   | { resource: "research-job"; state: "acceptance-unknown" }
-  | { resource: "browser-session"; state: "acceptance-unknown" }
   | { resource: "monitor"; state: "acceptance-unknown" }
   | { resource: "site-monitor"; state: "acceptance-unknown" };
 
@@ -672,11 +611,6 @@ export type WebRelatedEnvelope = RelatedSuccessEnvelope | FailureEnvelope<"web.r
 export type CodeContextEnvelope = CodeContextSuccessEnvelope | FailureEnvelope<"code.context">;
 export type WebExtractEnvelope = ExtractSuccessEnvelope | FailureEnvelope<"web.extract">;
 export type ResearchEnvelope = ResearchSuccessEnvelope | FailureEnvelope<"research.run">;
-export type BrowserOpenEnvelope = ResourceSuccessEnvelope<"browser.open", "firecrawl", BrowserSessionData> | FailureEnvelope<"browser.open">;
-export type BrowserSnapshotEnvelope = ResourceSuccessEnvelope<"browser.snapshot", "firecrawl", BrowserSnapshotData> | FailureEnvelope<"browser.snapshot">;
-export type BrowserInteractEnvelope = ResourceSuccessEnvelope<"browser.interact", "firecrawl", BrowserInteractData> | FailureEnvelope<"browser.interact">;
-export type BrowserStatusEnvelope = ResourceSuccessEnvelope<"browser.status", "firecrawl", BrowserSessionData> | FailureEnvelope<"browser.status">;
-export type BrowserCloseEnvelope = ResourceSuccessEnvelope<"browser.close", "firecrawl", BrowserSessionData> | FailureEnvelope<"browser.close">;
 export type MonitorEnvelope<C extends Capability = "monitor.status"> = ResourceSuccessEnvelope<C, "exa", MonitorData> | FailureEnvelope<C>;
 export type MonitorListEnvelope = ResourceSuccessEnvelope<"monitor.list", "exa", { monitors: MonitorData[] }> | FailureEnvelope<"monitor.list">;
 export type MonitorRunsEnvelope = ResourceSuccessEnvelope<"monitor.runs", "exa", MonitorRunsData> | FailureEnvelope<"monitor.runs">;

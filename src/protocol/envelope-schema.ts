@@ -45,14 +45,6 @@ const AttemptSchema = z
           .strict(),
         z
           .object({
-            resource: z.literal("browser-session"),
-            sessionId: z.string(),
-            attempted: z.literal(true),
-            ok: z.boolean(),
-          })
-          .strict(),
-        z
-          .object({
             resource: z.literal("monitor"),
             monitorId: z.string(),
             attempted: z.literal(true),
@@ -72,7 +64,6 @@ const AttemptSchema = z
     submission: z
       .discriminatedUnion("resource", [
         z.object({ resource: z.literal("research-job"), state: z.literal("acceptance-unknown") }).strict(),
-        z.object({ resource: z.literal("browser-session"), state: z.literal("acceptance-unknown") }).strict(),
         z.object({ resource: z.literal("monitor"), state: z.literal("acceptance-unknown") }).strict(),
         z.object({ resource: z.literal("site-monitor"), state: z.literal("acceptance-unknown") }).strict(),
       ])
@@ -421,15 +412,6 @@ export const ResearchEnvelopeSchema = z.discriminatedUnion("ok", [
   ResearchFailureEnvelopeSchema,
 ]);
 
-const BrowserSessionDataSchema = z.object({
-  sessionId: z.string(),
-  status: z.enum(["active", "closed", "expired", "unknown"]),
-  createdAt: z.string().optional(),
-  expiresAt: z.string().optional(),
-  lastActivityAt: z.string().optional(),
-}).strict();
-const BrowserSnapshotDataSchema = BrowserSessionDataSchema.extend({ snapshot: z.string(), truncated: z.boolean() }).strict();
-const BrowserInteractDataSchema = BrowserSessionDataSchema.extend({ output: z.string(), exitCode: z.number().int(), killed: z.boolean(), truncated: z.boolean() }).strict();
 const MonitorDataSchema = z.object({
   monitorId: z.string(),
   name: z.string().optional(),
@@ -473,11 +455,6 @@ const SiteMonitorCheckDataSchema = z.object({
 }).strict();
 
 export const ResourceEnvelopeSchemas = {
-  "browser.open": resourceEnvelope("browser.open", "firecrawl", BrowserSessionDataSchema),
-  "browser.snapshot": resourceEnvelope("browser.snapshot", "firecrawl", BrowserSnapshotDataSchema),
-  "browser.interact": resourceEnvelope("browser.interact", "firecrawl", BrowserInteractDataSchema),
-  "browser.status": resourceEnvelope("browser.status", "firecrawl", BrowserSessionDataSchema),
-  "browser.close": resourceEnvelope("browser.close", "firecrawl", BrowserSessionDataSchema),
   "monitor.create": resourceEnvelope("monitor.create", "exa", MonitorDataSchema),
   "monitor.list": resourceEnvelope("monitor.list", "exa", z.object({ monitors: z.array(MonitorDataSchema) }).strict()),
   "monitor.status": resourceEnvelope("monitor.status", "exa", MonitorDataSchema),

@@ -18,7 +18,7 @@ const ProviderStateSchema = z
   })
   .strict();
 
-const BrowserSessionOwnerSchema = z
+const LegacyBrowserSessionOwnerSchema = z
   .object({
     provider: z.literal("firecrawl"),
     keyId: z.string().min(1),
@@ -46,11 +46,18 @@ const FirecrawlMonitorOwnerSchema = z
 
 const OwnedResourcesSchema = z
   .object({
-    browserSessions: z.record(z.string(), BrowserSessionOwnerSchema),
+    // Accepted only to load pre-removal state. Non-empty Browser records block the upgrade.
+    browserSessions: z.record(z.string(), LegacyBrowserSessionOwnerSchema).optional(),
     monitors: z.record(z.string(), MonitorOwnerSchema),
     siteMonitors: z.record(z.string(), FirecrawlMonitorOwnerSchema).default({}),
   })
-  .strict();
+  .strict()
+  .superRefine((resources, context) => {
+    if (Object.keys(resources.browserSessions ?? {}).length > 0) {
+      context.addIssue({ code: "custom", path: ["browserSessions"], message: "Close all ArkSpace Browser sessions with the previous release before upgrading." });
+    }
+  })
+  .transform(({ monitors, siteMonitors }) => ({ monitors, siteMonitors }));
 
 export const ArkSpaceStateSchema = z
   .object({
@@ -67,17 +74,16 @@ export const ArkSpaceStateSchema = z
         lastFailure: z.enum(["rate-limit", "network", "transient"]).optional(),
       }).strict()),
     }).strict().optional(),
-    resources: OwnedResourcesSchema.default({ browserSessions: {}, monitors: {}, siteMonitors: {} }),
+    resources: OwnedResourcesSchema.default({ monitors: {}, siteMonitors: {} }),
   })
   .strict();
 
 export type KeyState = z.infer<typeof KeyStateSchema>;
 export type ProviderState = z.infer<typeof ProviderStateSchema>;
 export type ArkSpaceState = z.infer<typeof ArkSpaceStateSchema>;
-export type BrowserSessionOwner = z.infer<typeof BrowserSessionOwnerSchema>;
 export type MonitorOwner = z.infer<typeof MonitorOwnerSchema>;
 export type FirecrawlMonitorOwner = z.infer<typeof FirecrawlMonitorOwnerSchema>;
 
 export function emptyState(): ArkSpaceState {
-  return { version: 1, providers: {}, resources: { browserSessions: {}, monitors: {}, siteMonitors: {} } };
+  return { version: 1, providers: {}, resources: { monitors: {}, siteMonitors: {} } };
 }

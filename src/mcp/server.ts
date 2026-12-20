@@ -53,11 +53,6 @@ const descriptions: Record<Capability, string> = {
   "web.extract": "Extract structured data from exact URLs with a locally validated JSON Schema.",
   "code.context": "Retrieve current technical context and code examples.",
   "research.run": "Run attached cited research. This can incur provider charges and may take up to the requested timeout.",
-  "browser.open": "Create an owned Firecrawl browser session, navigate once, and return an opaque session ID. The session accrues credits until close or expiry.",
-  "browser.snapshot": "Read a bounded accessibility snapshot from an ArkSpace-owned browser session.",
-  "browser.interact": "Perform exactly one structured browser action. Set confirmed=true only after the user approves the target and action; side effects are possible.",
-  "browser.status": "Refresh one ArkSpace-owned browser session's provider status.",
-  "browser.close": "Close one ArkSpace-owned browser session and stop further billing.",
   "monitor.create": "Create an owned recurring Exa monitor. Requires confirmed=true and stores the one-time webhook secret only in the requested private file.",
   "monitor.list": "List locally owned monitors without contacting the provider.",
   "monitor.status": "Refresh one owned monitor from Exa.",
@@ -80,8 +75,8 @@ const descriptions: Record<Capability, string> = {
   "monitor.site.check.get": "Get one Firecrawl check and bounded page-level change results.",
 };
 
-const readOnly = new Set<Capability>([...X_CAPABILITIES, "weknora.knowledge-bases.list", "weknora.knowledge-bases.get", "weknora.search", "weknora.connection.verify", "web.search", "web.fetch", "web.content.get", "web.map", "web.related", "code.context", "browser.snapshot", "browser.status", "monitor.list", "monitor.status", "monitor.runs", "monitor.run.get", "monitor.site.list", "monitor.site.status", "monitor.site.checks", "monitor.site.check.get"]);
-const destructive = new Set<Capability>(["browser.close", "monitor.delete", "monitor.site.delete"]);
+const readOnly = new Set<Capability>([...X_CAPABILITIES, "weknora.knowledge-bases.list", "weknora.knowledge-bases.get", "weknora.search", "weknora.connection.verify", "web.search", "web.fetch", "web.content.get", "web.map", "web.related", "code.context", "monitor.list", "monitor.status", "monitor.runs", "monitor.run.get", "monitor.site.list", "monitor.site.status", "monitor.site.checks", "monitor.site.check.get"]);
+const destructive = new Set<Capability>(["monitor.delete", "monitor.site.delete"]);
 
 export function createMcpServer(config?: ArkSpaceConfig, options: InvokeOptions = {}): McpServer {
   const server = new McpServer({ name: "arkspace", version: VERSION });
@@ -112,7 +107,7 @@ function registerCapability(server: McpServer, capability: Capability, name: str
       annotations: {
         readOnlyHint: readOnly.has(capability),
         destructiveHint: destructive.has(capability),
-        idempotentHint: readOnly.has(capability) || capability === "browser.close" || capability === "monitor.pause" || capability === "monitor.resume" || capability === "monitor.delete" || capability === "monitor.site.pause" || capability === "monitor.site.resume" || capability === "monitor.site.delete",
+        idempotentHint: readOnly.has(capability) || capability === "monitor.pause" || capability === "monitor.resume" || capability === "monitor.delete" || capability === "monitor.site.pause" || capability === "monitor.site.resume" || capability === "monitor.site.delete",
         openWorldHint: true,
       },
     },
