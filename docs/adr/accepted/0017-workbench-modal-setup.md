@@ -32,7 +32,7 @@ Action confirmations are explicit controls, initially focused on Cancel. Enter a
 - Provider context changes do not enable a Provider, change automatic order, or initiate network activity.
 - Search order and language are global. Order edits remain a draft with explicit save/cancel; routing-sensitive confirmation occurs only when required.
 - Credentials remain in the trusted local terminal, never Agent chat or command arguments. Environment precedence, reference unlink semantics, and raw-secret exclusion remain unchanged.
-- Shared credential references and tracked Browser, Monitor, and Site Monitor ownership guards remain enforced. Disabling a Provider does not remove cleanup access.
+- Shared credential references and tracked Monitor and Site Monitor ownership guards remain enforced. Disabling a Provider does not remove cleanup access.
 - SearXNG remains keyless; environment-only endpoints remain read-only. URL validation and explicit narrow per-instance CIDR consent remain required; no per-instance enable toggle is introduced.
 - Opening setup does not authorize network activity. A live connection test requires explicit consent and retains strict selected-Provider routing and existing request limits.
 - Cancellation, terminal restoration, validation, and backend mutation guards are unchanged. This interaction decision does not alter Protocol v1, provider execution, or release/version metadata.

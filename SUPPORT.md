@@ -20,7 +20,7 @@ Once implementation begins, include:
 - operating system, architecture, shell, and Node version;
 - exact command and redacted output;
 - capability and Provider involved;
-- whether multiple API keys, fallback, browser state, or monitoring is active;
+- whether multiple API keys, fallback, or monitoring is active;
 - the smallest safe reproduction.
 
 Never include API keys, private endpoints, authentication headers, or sensitive page content.

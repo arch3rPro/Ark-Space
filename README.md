@@ -13,9 +13,9 @@
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=nodedotjs&logoColor=white)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Reusable Agent Skills for web evidence, cited research, browser work, and monitoring—backed by one secure local execution boundary when shared Provider access is required.**
+**Reusable Agent Skills for web evidence, cited research, and monitoring—backed by one secure local execution boundary when shared Provider access is required.**
 
-ArkSpace gives coding Agents focused operating instructions instead of one oversized prompt. The current repository includes nine canonical Skills and the `arks` CLI, which coordinates Provider credentials, multiple-key rotation, fallback, owned remote resources, and machine-readable results.
+ArkSpace gives coding Agents focused operating instructions instead of one oversized prompt. The current repository includes eight canonical Skills and the `arks` CLI, which coordinates Provider credentials, multiple-key rotation, fallback, owned monitor resources, and machine-readable results.
 
 ## Start in two minutes
 
@@ -67,7 +67,6 @@ These commands apply to Skills tracked by the installer, not just ArkSpace. Back
 | [`notes`](skills/notes/SKILL.md) | Write a finished, retrievable note from research results, with sourced facts and a lint check. |
 | [`web`](skills/web/SKILL.md) | Find, retrieve, map, crawl, or extract public Web and implementation evidence. |
 | [`research`](skills/research/SKILL.md) | Produce a bounded, cited synthesis from supplied evidence, targeted investigation, or hosted Research. |
-| [`browser`](skills/browser/SKILL.md) | Inspect or change dynamic page state in an owned remote browser session. |
 | [`monitor`](skills/monitor/SKILL.md) | Manage recurring searches and site-change checks beyond the current session. |
 | [`weknora`](skills/weknora/SKILL.md) | Search, import, and answer questions over a WeKnora knowledge base through its REST API. |
 | [`x-search`](skills/x-search/SKILL.md) | Read X posts, threads, profiles and timelines through your own Nitter instance. |
@@ -112,7 +111,7 @@ The shared runtime provides:
 - **Web routing:** automatic search and remote fetch use the first success in configured order by default. [Optional round-robin routing](docs/capabilities.md#automatic-web-reads) rotates their starting Providers independently.
 - **Multiple-key handling:** transactional round-robin selection, cooldown, disable states, and classified fallback.
 - **Honest remote lifecycle:** timeout, cancellation, uncertain acceptance, partial output, and cleanup remain distinct outcomes.
-- **Owned resources:** browser sessions and monitors stay bound to the credential that created them and require confirmation for material side effects.
+- **Owned resources:** monitors stay bound to the credential that created them and require confirmation for material side effects.
 - **One MCP adapter:** `arks mcp serve` exposes the same dispatcher instead of duplicating Provider logic.
 
 ## Human and machine entry points
@@ -125,7 +124,6 @@ arks web fetch "https://example.com/docs"
 arks web crawl "https://docs.example.com" --max-pages 20 --max-depth 2
 arks code context "current TypeScript SDK usage"
 arks research run "compare current agent research APIs" --depth standard
-arks browser open "https://example.com"
 arks monitor status <monitor-id>
 ```
 
@@ -134,7 +132,6 @@ Skills use the stable machine boundary:
 ```bash
 arks invoke web.search --input search-request.json
 arks invoke research.run --input research-request.json
-arks invoke browser.open --input browser-open-request.json
 arks invoke monitor.create --input monitor-create-request.json
 ```
 
@@ -155,7 +152,7 @@ There are no generated plugin mirrors. Routine Skill changes update the canonica
 - `arks setup` writes local keys to the user-level `credentials.json` file with restrictive permissions where supported.
 - Explicit environment variables override locally stored values.
 - `config.json` stores credential references; `state.json` stores anonymous key IDs and lifecycle metadata.
-- Browser and monitor mutations require explicit confirmation; cleanup and uncertain remote outcomes remain visible.
+- Monitor mutations require explicit confirmation; cleanup and uncertain remote outcomes remain visible.
 
 The local credential file contains plaintext secrets and is not an operating-system keychain. Read [ADR 0009](docs/adr/accepted/0009-local-credential-setup.md) and [Security Policy](SECURITY.md) before choosing a credential strategy for a managed environment.
 

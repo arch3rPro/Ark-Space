@@ -2,7 +2,7 @@
 
 ArkSpace has two installable surfaces:
 
-1. **Agent Skills** provide operation guidance for `askme`, `notes`, `web`, `research`, `browser`, `monitor`, `weknora`, `gh-repo`, and `x-search`.
+1. **Agent Skills** provide operation guidance for `askme`, `notes`, `web`, `research`, `monitor`, `weknora`, `gh-repo`, and `x-search`.
 2. **`arks` CLI** provides shared Provider execution, credential handling, owned resources, and MCP stdio.
 
 Provider-backed Skills need both surfaces. `weknora` can run independently with `WEKNORA_BASE_URL` and `WEKNORA_API_KEY`, without the CLI. Node.js 22.19.0 or newer is required by the current CLI package and its `pi-tui` dependency.
@@ -47,10 +47,10 @@ Use the Agent Skills installer for Codex, Claude Code, Cursor, and other compati
 npx skills@latest add arch3rPro/Ark-Space
 ```
 
-Choose the target Agent and the canonical Skills you need, such as `askme`, `notes`, `web`, `research`, `browser`, `monitor`, `weknora`, `gh-repo`, and `x-search`. For a non-interactive installation, name the host explicitly:
+Choose the target Agent and the canonical Skills you need, such as `askme`, `notes`, `web`, `research`, `monitor`, `weknora`, `gh-repo`, and `x-search`. For a non-interactive installation, name the host explicitly:
 
 ```bash
-npx skills@latest add arch3rPro/Ark-Space --agent <agent> --skill askme notes web research browser monitor weknora gh-repo x-search -y
+npx skills@latest add arch3rPro/Ark-Space --agent <agent> --skill askme notes web research monitor weknora gh-repo x-search -y
 ```
 
 Use `-g` only after the user approves a user-wide installation.
@@ -198,7 +198,7 @@ The selector accepts all six setup services, including Tavily, Firecrawl and Sea
 
 Connection verification in the current source shows progress and results beside the connection's Verify action. Success updates the page status to “Connection verified” and shows the verification time; the next step points to using the service. Results remain in the current setup session across navigation and clear when that connection is edited or its visible endpoint/source changes. Esc cancellation appears on the same page. Ctrl-C exits setup and aborts the active request. Nitter's health and tools requests share a five-second total deadline.
 
-A Provider's **Test connection** action requires separate explicit consent covering possible fees and request logging. The chooser defaults to Cancel and offers two modes. **One pool test** sends the fixed public query `Agent Skills documentation` through the shared search dispatcher, with strict selected-Provider routing, at most one result, and a five-second total operation timeout. It retains normal shared round-robin key/instance selection, fallback within that Provider, and health/cooldown behavior; it does not try every key. **Test all keys individually** is available for keyed Providers: it tests each configured UI key reference sequentially, with one request per reference and a five-second timeout per key (up to N requests for N references). It never falls back to another key or Provider and does not advance the global cursor or change configuration. As specified by [ADR 0027](docs/adr/accepted/0027-key-page-zones-and-last-checked.md), each success/failure updates the real checked time and health state and may cool down or disable a key; an operator-disabled key remains disabled. The Provider itself must be enabled, but disabled or cooling key references are included; missing or unusable values are skipped without an API request. This diagnostic uses isolated temporary state for request selection, with restrictive directory permissions and cleanup, then records each completed success/failure in the real state. Progress is sequential; Esc stops the run and reports partial succeeded, failed, unavailable, cancelled, and not-tested outcomes using references and classified kinds only—not payloads or secrets. Ctrl-C retains its existing whole-setup exit behavior. SearXNG is keyless and continues to use the existing instance-pool test rather than this all-keys mode. Pool-test success is evidence only for actual attempts, not every configured key/instance. Neither mode prints returned snippets or raw Provider error bodies, nor qualifies Browser/Monitor capabilities.
+A Provider's **Test connection** action requires separate explicit consent covering possible fees and request logging. The chooser defaults to Cancel and offers two modes. **One pool test** sends the fixed public query `Agent Skills documentation` through the shared search dispatcher, with strict selected-Provider routing, at most one result, and a five-second total operation timeout. It retains normal shared round-robin key/instance selection, fallback within that Provider, and health/cooldown behavior; it does not try every key. **Test all keys individually** is available for keyed Providers: it tests each configured UI key reference sequentially, with one request per reference and a five-second timeout per key (up to N requests for N references). It never falls back to another key or Provider and does not advance the global cursor or change configuration. As specified by [ADR 0027](docs/adr/accepted/0027-key-page-zones-and-last-checked.md), each success/failure updates the real checked time and health state and may cool down or disable a key; an operator-disabled key remains disabled. The Provider itself must be enabled, but disabled or cooling key references are included; missing or unusable values are skipped without an API request. This diagnostic uses isolated temporary state for request selection, with restrictive directory permissions and cleanup, then records each completed success/failure in the real state. Progress is sequential; Esc stops the run and reports partial succeeded, failed, unavailable, cancelled, and not-tested outcomes using references and classified kinds only—not payloads or secrets. Ctrl-C retains its existing whole-setup exit behavior. SearXNG is keyless and continues to use the existing instance-pool test rather than this all-keys mode. Pool-test success is evidence only for actual attempts, not every configured key/instance. Neither mode prints returned snippets or raw Provider error bodies, nor qualifies Monitor capabilities.
 
 ## Verify
 
@@ -265,14 +265,14 @@ Remove only the surfaces that were installed:
 
 ```bash
 npm uninstall --global @arkspace/cli
-npx skills@latest remove web research browser monitor
+npx skills@latest remove web research monitor
 claude plugin uninstall arkspace@arkspace-dev
 claude plugin marketplace remove arkspace-dev
 claude mcp remove arkspace
 codex mcp remove arkspace
 ```
 
-Uninstalling does not delete local credentials or owned remote browser/monitor resources. Close or delete owned resources first, then remove the ArkSpace home only after the user explicitly approves deleting its credential and state files.
+Uninstalling does not delete local credentials or owned Monitor resources. Remove owned Monitor resources first, then remove the ArkSpace home only after the user explicitly approves deleting its credential and state files.
 
 ## Source development
 

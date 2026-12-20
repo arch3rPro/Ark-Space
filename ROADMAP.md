@@ -6,10 +6,10 @@ This is the single entry point for current implementation progress, evidence bou
 
 ### Implemented in the repository
 
-- The nine canonical Skills are `askme`, `notes`, `web`, `research`, `browser`, `monitor`, `weknora`, `gh-repo`, and `x-search`.
-- Shared `arks` CLI / protocol boundaries for web retrieval, research, owned browser and monitor resources, managed WeKnora operations, and X reads through a user-owned Nitter endpoint.
+- The eight canonical Skills are `askme`, `notes`, `web`, `research`, `monitor`, `weknora`, `gh-repo`, and `x-search`.
+- Shared `arks` CLI / protocol boundaries for web retrieval, research, monitor resources, managed WeKnora operations, and X reads through a user-owned Nitter endpoint.
 - Setup has five menu items (Search, Social media, Knowledge, Settings, Exit) and six services (four Web providers, WeKnora, Nitter). Search Order shares the Search strip. See [INSTALL](INSTALL.md).
-- [Version 0.4.0](release/0.4.0.md) retires UseGPT and retains 42 local stdio tools. See [upgrade and rollback](INSTALL.md#upgrading-from-usegpt).
+- [Version 0.4.0](release/0.4.0.md) retires UseGPT and retains 42 local stdio tools. The next breaking release retires the owned Browser module.
 - Automatic search and remote fetch support [optional Provider rotation](docs/capabilities.md#automatic-web-reads), separate starting positions and time budgets for safe fallback.
 
 ## Progress by area
@@ -18,7 +18,7 @@ This is the single entry point for current implementation progress, evidence bou
 | --- | --- | --- |
 | Web retrieval | `web` and `code.context` operations are implemented; use capability contracts and release evidence as scoped evidence. | Credentialed live checks and host/platform qualification remain separate; no blanket live-service claim. |
 | Research | `research.run` is implemented with bounded evidence handling. | Validate source-verification and skill activation with real tasks; no host-wide activation claim. |
-| Browser | Owned browser operations are implemented. | Real-host workflow and cross-platform qualification remain; implementation is not end-to-end acceptance. |
+| Browser | Retired from the current ArkSpace runtime. | Historical Browser sessions must be drained with the previous release before upgrading. |
 | Monitor | Monitor operations are implemented. | Verify host workflows, provider lifecycle and platform behavior; do not describe it as unimplemented based on the historical migration phase. |
 | Skills: `notes`, `askme`, `gh-repo` | Canonical Skills are present; `notes` has its local lint check, while `askme` is conversational guidance and `gh-repo` is bounded source research. | Verify discovery/activation on target hosts; availability in the repository is not activation evidence. |
 | X / Nitter | Four read capabilities implemented. Targeted report records 105 tests and five live calls including thread page 2; HTTP plaintext warning retained: [report](.scratch/x-search/report.md). | Live polls (投票), exhaustive pagination, further account-limit/recovery cases, HTTPS deployment and platform qualification are not established by this run. |

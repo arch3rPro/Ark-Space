@@ -50,7 +50,7 @@ Prefer a narrow concrete module over a speculative framework. Introduce an exten
 - Store credential references and key metadata, never raw keys, in state.
 - Redact secrets from errors, logs, fixtures, snapshots, and telemetry.
 - Model timeout, cancellation, partial output, retries, and provider fallback as separate outcomes.
-- Browser and monitor operations require explicit ownership, confirmation for material side effects, and verified cleanup.
+- Monitor operations require explicit ownership, confirmation for material side effects, and verified cleanup.
 
 ## Test Scope
 

@@ -1,7 +1,8 @@
 # ADR 0007: Owned Browser and Monitor Resources
 
-- Status: Proposed
+- Status: Superseded
 - Date: 2026-04-01
+- Superseded by: Browser module retirement on the next breaking release
 - Classification: Architecture, security, lifecycle
 
 ## Context

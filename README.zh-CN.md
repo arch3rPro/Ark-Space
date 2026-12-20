@@ -13,9 +13,9 @@
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=nodedotjs&logoColor=white)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**面向 Web 证据、引用研究、浏览器操作与监控的可复用 Agent Skills；只有在需要共享 Provider 执行时，才通过统一且安全的本地边界运行。**
+**面向 Web 证据、引用研究与监控的可复用 Agent Skills；只有在需要共享 Provider 执行时，才通过统一且安全的本地边界运行。**
 
-ArkSpace 为 Coding Agent 提供聚焦的操作说明，而不是一个巨型 Prompt。当前仓库包含九个 canonical Skills 与 `arks` CLI；CLI 负责协调 Provider 凭证、多 Key 轮询、fallback、远程资源所有权和机器可读结果。
+ArkSpace 为 Coding Agent 提供聚焦的操作说明，而不是一个巨型 Prompt。当前仓库包含八个 canonical Skills 与 `arks` CLI；CLI 负责协调 Provider 凭证、多 Key 轮询、fallback、监控资源所有权和机器可读结果。
 
 ## 两分钟开始使用
 
@@ -67,7 +67,6 @@ npx skills@latest update  # 手动更新已安装的技能
 | [`notes`](skills/notes/SKILL.md) | 把调研结果写成可检索、可阅读的成品笔记，事实带来源，并做格式检查。 |
 | [`web`](skills/web/SKILL.md) | 查找、读取、发现、抓取或提取公共 Web 与实现证据。 |
 | [`research`](skills/research/SKILL.md) | 从已有资料、定向调查或托管 Research 中综合证据，产出有边界、带引用的报告。 |
-| [`browser`](skills/browser/SKILL.md) | 在自有远程浏览器 Session 中读取或改变动态页面状态。 |
 | [`monitor`](skills/monitor/SKILL.md) | 管理跨越当前 Session 的周期搜索与站点变化检查。 |
 | [`weknora`](skills/weknora/SKILL.md) | 通过 REST API 检索、导入 WeKnora 知识库并基于其文档回答问题。 |
 | [`x-search`](skills/x-search/SKILL.md) | 通过你自己的 Nitter 实例读取 X 的帖子、对话串、资料和时间线。 |
@@ -113,7 +112,7 @@ Agent Host
 - **Web 路由** 默认按配置顺序搜索和远程抓取，首次成功即返回。开启[轮询](docs/capabilities.md#automatic-web-reads)后，搜索和抓取各自轮换首选 Provider。
 - **多 Key 管理：** 事务式轮询选择、Cooldown、Disable State 与分类 Fallback。
 - **真实的远程生命周期：** Timeout、Cancellation、Acceptance Unknown、Partial Output 与 Cleanup 是不同结果。
-- **资源所有权：** Browser Session 与 Monitor 绑定创建它们的凭证，重要副作用需要确认。
+- **资源所有权：** Monitor 绑定创建它们的凭证，重要副作用需要确认。
 - **统一 MCP Adapter：** `arks mcp serve` 暴露同一个 Dispatcher，不复制 Provider 逻辑。
 
 ## 人类与机器入口
@@ -126,7 +125,6 @@ arks web fetch "https://example.com/docs"
 arks web crawl "https://docs.example.com" --max-pages 20 --max-depth 2
 arks code context "current TypeScript SDK usage"
 arks research run "compare current agent research APIs" --depth standard
-arks browser open "https://example.com"
 arks monitor status <monitor-id>
 ```
 
@@ -135,7 +133,6 @@ Skills 使用稳定的机器边界：
 ```bash
 arks invoke web.search --input search-request.json
 arks invoke research.run --input research-request.json
-arks invoke browser.open --input browser-open-request.json
 arks invoke monitor.create --input monitor-create-request.json
 ```
 
@@ -156,7 +153,7 @@ Protocol Schema 发布在 [`schemas/protocol/v1/`](schemas/protocol/v1/) 下。
 - `arks setup` 将本地 Key 写入用户级 `credentials.json`，并在系统支持时设置限制性权限。
 - 显式环境变量覆盖本地存储值。
 - `config.json` 保存凭证引用；`state.json` 保存匿名 Key ID 和生命周期元数据。
-- Browser 与 Monitor Mutation 需要显式确认；Cleanup 与不确定的远程结果保持可见。
+- Monitor Mutation 需要显式确认；Cleanup 与不确定的远程结果保持可见。
 
 本地 Credential File 包含明文 Secret，并不等同于操作系统 Keychain。为受管环境选择凭证策略前，请阅读 [ADR 0009](docs/adr/accepted/0009-local-credential-setup.md) 与 [Security Policy](SECURITY.md)。
 
@@ -170,7 +167,7 @@ Setup 提供搜索引擎、社交媒体、知识库、语言设置和退出五�
 
 Setup 与 `doctor` 共用本地就绪检查。停用或冷却中的凭据不参与调度。可用 `node dist/cli/main.js doctor --service <id> --json` 检查任意一项服务。单独配置连接也能通过对应检查。按 Esc 可取消联网验证。空配置首次打开 Setup 时会显示目标选择，默认选中取消，按 `g` 可重开。选择目标仅跳转页面。详见[安装与就绪检查](INSTALL.md#readiness-and-optional-live-tests)。
 
-**0.4.0 有不兼容变更。** 本版移除了 UseGPT 及其 ChatGPT 隧道、远程 HTTP 资料库和本地命令。`arks mcp serve` 默认通过本地 stdio 提供 42 个工具。已有文件、凭据和旧设置保留在原处。切换版本前请阅读[升级与回退说明](INSTALL.md#upgrading-from-usegpt)。
+**Browser 下线说明。** 下一个 breaking release 会移除 ArkSpace 自有的 Browser Skill、CLI、MCP 和远程 Browser 会话管理。Firecrawl Web 抓取、结构化提取和站点监控继续保留。当前已发布的 0.4.0 仍提供 42 个工具。
 
 当前限制：
 

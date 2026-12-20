@@ -34,8 +34,8 @@ Do not carry forward:
 | Structured extraction | `web.extract` | Validate schemas at the CLI boundary |
 | Code context | `web.code-context` | Treat as specialized retrieval inside the `web` skill |
 | Deep research | `research.*` | Preserve citations, job status, polling, timeout, and cancellation |
-| Browser interaction | `browser.*` | Rebuild with explicit session ownership and side-effect confirmation |
-| Recurring monitoring | `monitor.*` | Defer until durable ownership, cost, and deletion guarantees pass |
+| Browser interaction | removed from the current ArkSpace runtime |
+| Recurring monitoring | `monitor.*` | Implement with durable ownership, cost, and deletion guarantees |
 | Provider setup/readiness | `arks setup/provider/doctor` | Rebuild as CLI infrastructure, not a skill |
 | Multiple API keys | key pool | Reimplement transactionally; do not port raw secret storage |
 | Cooldown/fallback | capability execution | Preserve behavior through classified errors and attempt evidence |
@@ -145,16 +145,9 @@ Exit criteria:
 - long-running commands support timeout, documented cancellation where available, and honest uncertain or partial outcomes;
 - `web` and `research` Skills pass isolated install tests.
 
-### Phase 5: Browser
+### Phase 5: Browser retirement
 
-Implement browser sessions only after session lifecycle is explicit.
-
-Exit criteria:
-
-- open, inspect, interact, and close have one owner;
-- cleanup reaches quiescence;
-- external side effects require confirmation and are verified afterward;
-- one failed action does not leave an undisclosed active session.
+The Browser capability was removed from the current ArkSpace runtime after the replacement review. Its former lifecycle requirements remain historical evidence only.
 
 ### Phase 6: Monitor decision
 

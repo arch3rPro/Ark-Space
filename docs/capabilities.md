@@ -10,7 +10,6 @@ This reference maps each canonical Skill to its public `arks` capabilities and P
 | [`notes`](../skills/notes/SKILL.md) | Write a finished, retrievable note from research results using a complete template, verified and inferred statements, and a Skill-local lint check. |
 | [`web`](../skills/web/SKILL.md) | Find public sources, retrieve exact pages, discover or crawl sites, extract schema-bound data, and collect implementation examples. |
 | [`research`](../skills/research/SKILL.md) | Produce a bounded, cited synthesis from supplied material, targeted investigation, or hosted Research; explain comparisons and decision-relevant uncertainty. |
-| [`browser`](../skills/browser/SKILL.md) | Open an owned remote browser session, inspect page state, perform confirmed structured interactions, verify results, and close the session. |
 | [`monitor`](../skills/monitor/SKILL.md) | Create and manage persistent recurring searches or site-change checks, including lifecycle operations and run history. |
 | [`weknora`](../skills/weknora/SKILL.md) | Search, ingest, inspect, and answer questions over a user's own WeKnora knowledge base through its REST API. |
 
@@ -106,7 +105,6 @@ Owned resources remain pinned to the Provider and credential key that created th
 
 | Skill | Capabilities | Ability | Provider |
 | --- | --- | --- | --- |
-| `browser` | `browser.open`, `browser.snapshot`, `browser.interact`, `browser.status`, `browser.close` | Create, inspect, operate, query, and close an owned remote browser session. | Firecrawl |
 | `monitor` | `monitor.create`, `monitor.list`, `monitor.status`, `monitor.update`, `monitor.pause`, `monitor.resume`, `monitor.trigger`, `monitor.delete`, `monitor.runs`, `monitor.run.get` | Manage Exa recurring-search monitors and inspect their runs. | Exa |
 | `monitor` | `monitor.site.create`, `monitor.site.list`, `monitor.site.status`, `monitor.site.update`, `monitor.site.pause`, `monitor.site.resume`, `monitor.site.trigger`, `monitor.site.delete`, `monitor.site.checks`, `monitor.site.check.get` | Manage Firecrawl site-change monitors and inspect their checks. | Firecrawl |
 

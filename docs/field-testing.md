@@ -29,7 +29,7 @@ A Roadmap or tracked development plan owns accepted scope, priority, sequencing,
 
 - **Date:** YYYY-MM-DD
 - **Release:** Version or commit
-- **Area:** Setup, Skill, CLI, Provider, Browser, Monitor, installation, or release
+- **Area:** Setup, Skill, CLI, Provider, Monitor, installation, or release
 - **Status:** observed | confirmed | transferred | resolved | closed
 - **Environment:** Host, operating system, installation path, and relevant Provider
 - **User goal:** What the user was trying to complete

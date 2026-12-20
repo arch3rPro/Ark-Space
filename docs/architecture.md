@@ -76,9 +76,6 @@ arks web crawl "https://docs.example.com" --max-pages 20 --max-depth 2
 arks web extract "https://example.com/pricing" --prompt "Extract plans" --schema schema.json
 arks code context "current TypeScript SDK usage"
 arks research run "provider landscape"
-arks browser open "https://example.com"
-arks browser snapshot <session-id>
-arks browser close <session-id>
 arks monitor create --query "agent releases" --period 1d --webhook https://example.com/hook --secret-file ./monitor.secret --confirm
 arks monitor pause <monitor-id> --confirm
 arks monitor delete <monitor-id> --confirm
@@ -96,8 +93,6 @@ arks invoke web.crawl --input crawl-request.json
 arks invoke web.extract --input extract-request.json
 arks invoke code.context --input code-context-request.json
 arks invoke research.run --input research-request.json
-arks invoke browser.open --input browser-open-request.json
-arks invoke browser.interact --input browser-action-request.json
 arks invoke monitor.create --input monitor-create-request.json
 arks invoke monitor.runs --input monitor-runs-request.json
 ```
@@ -112,7 +107,7 @@ The machine interface writes one versioned JSON result to stdout. Logs and progr
 
 `research.run` is also synchronous from the caller's perspective. Exa Agent and Tavily Research are polled to a terminal state. Exa cancellation is awaited after interruption or polling failure; fallback is allowed only after terminal settlement is confirmed. Tavily documents no Research cancellation endpoint, so uncertain post-receipt failures retain a possibly-running Job ID and suppress retry. A lost submission response is also unsafe to retry because neither Provider documents create idempotency. Protocol version 1 has no detached Research status or resume command.
 
-Browser sessions and monitors are owned resources. State records the Provider, anonymous key ID, remote resource ID, and non-secret lifecycle metadata. Later operations resolve the same configured credential; they never rotate keys or fall back. Browser Protocol v1 accepts structured actions rather than arbitrary remote code, requires confirmation for interaction, omits authority-bearing CDP and live-view URLs, and retains cleanup evidence when initial navigation fails. Monitor mutations require confirmation. The one-time Exa webhook secret is written directly to a new restrictive local file and never enters the Protocol envelope.
+Monitor resources remain owned because they persist beyond the current invocation and may incur recurring Provider cost.
 
 `arks mcp serve` uses the stable v2 official MCP TypeScript server SDK. MCP tool input schemas come from the Protocol v1 schemas and calls use the same in-process dispatcher as `arks invoke`. Standard output is reserved for MCP frames; diagnostics use standard error.
 
@@ -194,13 +189,9 @@ Covers evidence-backed synthesis from supplied material, targeted host investiga
 
 The main Skill carries the small-task workflow. Planning, extended evidence review, complex comparison, presentation and Provider references load on their specific triggers. Investigation depth and delivery depth are chosen separately. Reports use a shared scenario for meaningful choices, readable citations, and relationship/flow visuals when they aid understanding; the host selects an available renderer. Routine acquisition logs stay in the investigation record. Host-only paths need no CLI or credentials, and sibling Skills/renderers are optional. Shared Provider calls use the installed `arks` boundary. The `research.run` capability retains attached polling, cancellation evidence and its Protocol v1 lifecycle, with no detached status or cancel commands.
 
-### `browser`
-
-Covers interaction within a bounded browser session. It owns session identity, user-visible side effects, confirmation, post-action verification, timeout, and close semantics.
-
 ### `monitor`
 
-Covers durable recurring Exa searches that survive the current agent session. It remains separate because creation causes webhook delivery and may cause ongoing cost. ArkSpace implements explicit ownership, update, pause, resume, manual trigger, history, and API-resource deletion semantics. Firecrawl Monitor remains a separate future adapter because its targets, schedules, notifications, retention, checks, and pricing do not match Exa's run model.
+Covers durable recurring Exa searches that survive the current agent session. It remains separate because creation causes webhook delivery and may cause ongoing cost. ArkSpace implements explicit ownership, update, pause, resume, manual trigger, history, and API-resource deletion semantics. Firecrawl Site Monitor remains a separate capability family with its own target and check lifecycle.
 
 Provider configuration is not a skill. `arks setup`, `arks provider`, `arks key`, and `arks doctor` supply configuration and diagnostics. Any skill that encounters missing setup explains the blocker and directs the user to those commands.
 
@@ -214,7 +205,7 @@ Setup owns pending operation lifetimes. Esc cancels active connection verificati
 
 Presentation details are implementation evidence, not part of this approved layout contract. No setup-specific backend or Protocol v1 change is introduced.
 
-Confirmations are true action-button modals with action-specific pairs, for example Cancel/Delete, Cancel/Replace, Cancel/Authorize, Cancel/Save, Cancel/Test, and Cancel/Discard; a chooser may use Cancel/Include. Cancel is initially focused; Tab traverses applicable content controls, Left/Right selects within horizontal button rows, Enter activates the focused control, and Esc cancels. Active buttons use black-on-cyan ANSI styling (30;46;1); active pane borders use bold cyan (1;36), not reverse video. No y/N prompt or affirmative-word input is used. Forms retain explicit Save and Cancel controls. Field Enter only commits to the draft; Ctrl-S validates the whole form before its save path. Normal key input never echoes raw values: one live `*` per grapheme plus a character count, with normal editing, caret movement, and horizontal scrolling. Existing local keys preload into this masked field without automatic plaintext disclosure; environment/shared/owned/missing/invalid references remain guarded and unchanged. This supersedes the permanently hidden placeholder/no-length rule. The form retains the plaintext-storage warning, actual credential-file path, and official Provider link, without Agent-chat reminders; the trusted-human-terminal-only/no-chat-credentials boundary still applies. Environment-managed key values cannot be replaced, but their references may be unlinked without modifying external values. Unlinking a shared reference preserves its credential. Local additions append independent references without overwriting external values; configured local and environment references may share a key pool. Original process-environment values retain precedence. Shared credential references and tracked Browser, Monitor, and Site Monitor ownership guards remain in force; preserve cleanup access.
+Confirmations are true action-button modals with action-specific pairs, for example Cancel/Delete, Cancel/Replace, Cancel/Authorize, Cancel/Save, Cancel/Test, and Cancel/Discard; a chooser may use Cancel/Include. Cancel is initially focused; Tab traverses applicable content controls, Left/Right selects within horizontal button rows, Enter activates the focused control, and Esc cancels. Active buttons use black-on-cyan ANSI styling (30;46;1); active pane borders use bold cyan (1;36), not reverse video. No y/N prompt or affirmative-word input is used. Forms retain explicit Save and Cancel controls. Field Enter only commits to the draft; Ctrl-S validates the whole form before its save path. Normal key input never echoes raw values: one live `*` per grapheme plus a character count, with normal editing, caret movement, and horizontal scrolling. Existing local keys preload into this masked field without automatic plaintext disclosure; environment/shared/owned/missing/invalid references remain guarded and unchanged. This supersedes the permanently hidden placeholder/no-length rule. The form retains the plaintext-storage warning, actual credential-file path, and official Provider link, without Agent-chat reminders; the trusted-human-terminal-only/no-chat-credentials boundary still applies. Environment-managed key values cannot be replaced, but their references may be unlinked without modifying external values. Unlinking a shared reference preserves its credential. Local additions append independent references without overwriting external values; configured local and environment references may share a key pool. Original process-environment values retain precedence. Shared credential references and tracked Monitor and Site Monitor ownership guards remain in force; preserve cleanup access.
 
 Editing an existing key shows its stored value in the same form, read-only and masked by default, with grapheme length and source; keys that cannot be replaced open that view without an input field. Explicit `Ctrl-R` reveal permits ephemeral disclosure only in the owned human TTY, never through status, diagnostics, logs, persisted state, or machine output. Closing/canceling/exiting clears disclosure; normal Add/Replace entry stays masked. Distinguish environment-only effective values from locally stored values overridden by the original process environment, labeling stored and effective values separately. Owned-resource/shared-reference keys may be previewed without mutation; missing or invalid values block disclosure. Preview performs no live request or file write. Cancellation, terminal restoration, input/paste parsing limits, validation, source precedence, and backend mutation guards remain intact.
 

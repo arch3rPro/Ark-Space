@@ -25,7 +25,6 @@ Include:
 - API key references, key pools, cooldown state, and redaction;
 - config and state file permissions;
 - subprocess environment and temporary files;
-- browser interaction and persistent monitoring;
 - Skill instructions that install software or cause external side effects;
 - untrusted web content and prompt-injection boundaries.
 
@@ -35,6 +34,6 @@ Include:
 - Installation uses an official source with version and integrity verification where artifacts are downloaded directly.
 - Material environment changes and external side effects require user consent.
 - Provider failures are classified without exposing secrets.
-- Browser sessions and monitors have explicit owners and verified cleanup or deletion.
+- Monitor resources have explicit owners and verified cleanup or deletion.
 
 Maintainers should acknowledge reports when practical, investigate scope, prepare a mitigation, and disclose details only after affected users have a safe path forward.

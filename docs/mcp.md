@@ -41,7 +41,7 @@ Run `npm run test:hosts` before a release candidate. It packs and installs the p
 
 ## Tool contract
 
-Tool names replace capability dots with underscores: `web_search`, `research_run`, `browser_interact`, and so on. Inputs are the `input` object from the corresponding committed Protocol v1 request schema. The MCP handler adds `protocolVersion` and `capability`, validates the complete request, and passes it to the same dispatcher as `arks invoke`.
+Tool names replace capability dots with underscores, such as `web_search` and `research_run`. Inputs are the `input` object from the corresponding committed Protocol v1 request schema. The MCP handler adds `protocolVersion` and `capability`, validates the complete request, and passes it to the same dispatcher as `arks invoke`.
 
 Every call returns:
 
@@ -49,7 +49,7 @@ Every call returns:
 - the complete ArkSpace envelope as `structuredContent`;
 - `isError: true` when the envelope has `ok: false`.
 
-MCP annotations are descriptive hints, not authorization. ArkSpace independently requires `confirmed: true` for Browser interaction, Monitor mutations, and managed WeKnora calls. An explicit user request to read the configured WeKnora instance authorizes that network access; no separate HTTP permission is required.
+MCP annotations are descriptive hints, not authorization. ArkSpace independently requires `confirmed: true` for Monitor mutations and managed WeKnora calls.
 
 `weknora_connection_verify` makes one bounded `GET /auth/me` to the configured connection (at most five seconds); HTTP is supported with an informational plaintext-transport warning. Its additive non-Web Protocol v1 envelope uses `connection: "weknora"`, not `provider` or Web `attempts`. Success reports only route acceptance, not identity or retrieval permission. Failure reports a fixed non-secret classification; 403 means ambiguous permission, not an invalid key. CLI startup passes the pre-hydration environment snapshot through MCP to the dispatcher, so stored keys never establish external ownership. See the [verification contract](../.scratch/weknora-managed-config/spec.md#implemented-verification-contract-issue-02). `arks setup weknora` manages the optional connection; the independent environment-based Skill path remains available without the CLI.
 
@@ -57,8 +57,8 @@ Managed retrieval tools are `weknora_knowledge-bases_list`, `weknora_knowledge-b
 
 ## Lifecycle
 
-MCP has no implicit ArkSpace resource session. `browser_open` and `monitor_create` return opaque IDs that later tools must supply. Ownership is persisted in ArkSpace state and pinned to the anonymous key ID that created the resource.
+MCP has no implicit ArkSpace resource session. `monitor_create` returns an opaque ID that later tools must supply. Monitor ownership is persisted in ArkSpace state and pinned to the anonymous key ID that created the resource.
 
 MCP cancellation is connected to the matching tool request and aborts in-flight Provider I/O. SIGINT and SIGTERM close the stdio server without writing diagnostics to stdout.
 
-Stopping the MCP process does not prove that a Browser session closed or a Monitor stopped. Call `browser_close` explicitly and pause or delete monitors when their work is no longer required.
+Monitor status, pause, or delete operations must be used explicitly for owned Monitor resources. Stopping the MCP process does not prove that a Monitor stopped.
