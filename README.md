@@ -29,7 +29,7 @@ Install ArkSpace from https://github.com/arch3rPro/Ark-Space by following the re
 
 ### Or install it yourself
 
-See the [Roadmap](ROADMAP.md) for current progress and acceptance gates, and the [0.4.0 release notes](release/0.4.0.md) for release evidence.
+See the [Roadmap](ROADMAP.md) for current progress and acceptance gates, and the [0.5.0 release notes](release/0.5.0.md) for release evidence.
 
 ```bash
 npm install --global @arkspace/cli@latest
@@ -46,7 +46,7 @@ arks web search "agent skills"
 
 > **Keep API keys out of Agent chats.** `arks setup` uses hidden terminal input and stores local credentials separately from configuration and state. Environment variables remain available for CI and externally managed secrets.
 
-See [INSTALL.md](INSTALL.md) for host-specific installation, verification, update, uninstall, MCP, and credential details. The CLI updater shipped in 0.1.5. Install the released CLI with `@latest`, verify with `arks --version` (0.4.0), and update Skills separately.
+See [INSTALL.md](INSTALL.md) for host-specific installation, verification, update, uninstall, MCP, and credential details. The CLI updater shipped in 0.1.5. Install the released CLI with `@latest`, verify with `arks --version` (0.5.0), and update Skills separately.
 
 ### Check and update installed Skills
 
@@ -158,7 +158,7 @@ The local credential file contains plaintext secrets and is not an operating-sys
 
 ## Release status and limits
 
-Install ArkSpace 0.4.0 with `npm install --global @arkspace/cli@0.4.0` and verify the installed version with `arks --version`. See the [0.4.0 release notes](release/0.4.0.md) and the [Roadmap](ROADMAP.md). Version 0.1.7 remains the historical comparison baseline; 0.1.5 introduced the manual CLI updater.
+Install ArkSpace 0.5.0 with `npm install --global @arkspace/cli@0.5.0` and verify the installed version with `arks --version`. See the [0.5.0 release notes](release/0.5.0.md) and the [Roadmap](ROADMAP.md). Version 0.1.7 remains the historical comparison baseline; 0.1.5 introduced the manual CLI updater.
 
 Setup has five menu entries including Search, Social media, Knowledge, Settings, and Exit. It manages six services across four Web providers (Exa, Tavily, Firecrawl, SearXNG), WeKnora, and Nitter. Search Order shares the Search tab strip. Linux PTY tests cover the source and offline installation. See [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md), [ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md), [ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md), and [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md) for the interaction, security, engine, and presentation decisions.
 
@@ -166,7 +166,9 @@ Build the checkout as described in [INSTALL.md](INSTALL.md#source-development), 
 
 Setup and `doctor` share local readiness checks. Disabled or cooling credentials are excluded from scheduling. Run `node dist/cli/main.js doctor --service <id> --json` for any of the six services. A connection can be ready independently of Web providers. Esc cancels live connection verification. With an empty configuration, Setup offers a goal chooser with Cancel selected. Press `g` to reopen it. Selecting a goal only navigates to a page. See [installation and readiness](INSTALL.md#readiness-and-optional-live-tests).
 
-**Breaking change in 0.4.0.** This version removes UseGPT, its ChatGPT Tunnel, remote HTTP library and local commands. `arks mcp serve` offers 42 tools by default over local stdio. Existing files, credentials and archived settings remain in place. Review [upgrade and rollback](INSTALL.md#upgrading-from-usegpt) before switching builds.
+**Breaking change in 0.4.0.** This version removes UseGPT, its ChatGPT Tunnel, remote HTTP library and local commands. `arks mcp serve` offers 37 tools by default over local stdio. Existing files, credentials and archived settings remain in place. Review [upgrade and rollback](INSTALL.md#upgrading-from-usegpt) before switching builds.
+
+**Breaking change in 0.5.0.** This version removes ArkSpace's owned Browser Skill, CLI and MCP tools, Protocol contracts, Provider and session ownership state. Firecrawl Web retrieval, Site Monitor, Monitor and Firecrawl credentials remain available. Existing archived Browser settings are readable but do not register active tools. Review [the 0.5.0 release notes](release/0.5.0.md) before switching builds.
 
 Current limits:
 

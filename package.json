@@ -1,7 +1,7 @@
 {
   "name": "@arkspace/cli",
-  "version": "0.4.0",
-  "description": "Provider-aware retrieval, research, browser, monitor, and MCP runtime for ArkSpace skills",
+  "version": "0.5.0",
+  "description": "Provider-aware retrieval, research, monitor, and MCP runtime for ArkSpace skills",
   "private": false,
   "license": "MIT",
   "author": "arch3rPro",

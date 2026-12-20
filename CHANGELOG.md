@@ -2,7 +2,12 @@
 
 This is the concise version ledger. Detailed changes, upgrade instructions, verification evidence, and qualification limits live in the linked release notes; current development status lives in [Roadmap](ROADMAP.md). Dates below are npm publication dates, not preparation or GitHub Release dates.
 
-## 0.4.0 - 2026-12-18
+## 0.5.0 - 2026-12-20
+
+- **Breaking change.** Remove the owned Firecrawl Browser module, including its Skill, CLI and MCP tools, Protocol contracts, Provider, session ownership state, and Browser-specific package artifacts.
+- Preserve Firecrawl Web retrieval, Site Monitor, Monitor, Firecrawl credentials, generic MCP, and archived configuration compatibility.
+- Add explicit `askme` guidance for restating the user's goals and the problem they are trying to solve before implementation.
+
 
 - **Breaking change.** Retire UseGPT, its ChatGPT Tunnel, HTTP library and dedicated commands. Preserve saved files and settings. See the [upgrade and rollback notes](release/0.4.0.md).
 - Add optional Provider rotation for automatic Web searches and remote fetches. Reserve time for safe fallback and keep active key restrictions when older calls succeed.

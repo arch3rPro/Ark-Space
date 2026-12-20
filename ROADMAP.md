@@ -1,6 +1,6 @@
 # Roadmap
 
-This is the single entry point for current implementation progress, evidence boundaries, and the next acceptance gates. It is a status snapshot, not a delivery schedule. No dates or additional platform commitments are implied. See [0.4.0 release details](release/0.4.0.md) for the release-specific record; the [CHANGELOG](CHANGELOG.md) remains the change ledger.
+This is the single entry point for current implementation progress, evidence boundaries, and the next acceptance gates. It is a status snapshot, not a delivery schedule. No dates or additional platform commitments are implied. See [0.5.0 release details](release/0.5.0.md) for the release-specific record; the [CHANGELOG](CHANGELOG.md) remains the change ledger.
 
 ## Current state
 
@@ -9,7 +9,7 @@ This is the single entry point for current implementation progress, evidence bou
 - The eight canonical Skills are `askme`, `notes`, `web`, `research`, `monitor`, `weknora`, `gh-repo`, and `x-search`.
 - Shared `arks` CLI / protocol boundaries for web retrieval, research, monitor resources, managed WeKnora operations, and X reads through a user-owned Nitter endpoint.
 - Setup has five menu items (Search, Social media, Knowledge, Settings, Exit) and six services (four Web providers, WeKnora, Nitter). Search Order shares the Search strip. See [INSTALL](INSTALL.md).
-- [Version 0.4.0](release/0.4.0.md) retires UseGPT and retains 42 local stdio tools. The next breaking release retires the owned Browser module.
+- [Version 0.5.0](release/0.5.0.md) retires UseGPT's prior release surfaces and the owned Browser module. The current runtime provides 37 local stdio tools.
 - Automatic search and remote fetch support [optional Provider rotation](docs/capabilities.md#automatic-web-reads), separate starting positions and time budgets for safe fallback.
 
 ## Progress by area
@@ -23,7 +23,7 @@ This is the single entry point for current implementation progress, evidence bou
 | Skills: `notes`, `askme`, `gh-repo` | Canonical Skills are present; `notes` has its local lint check, while `askme` is conversational guidance and `gh-repo` is bounded source research. | Verify discovery/activation on target hosts; availability in the repository is not activation evidence. |
 | X / Nitter | Four read capabilities implemented. Targeted report records 105 tests and five live calls including thread page 2; HTTP plaintext warning retained: [report](.scratch/x-search/report.md). | Live polls (投票), exhaustive pagination, further account-limit/recovery cases, HTTPS deployment and platform qualification are not established by this run. |
 | Setup | Setup groups six services under five menu items. Linux PTY tests cover the source and offline-installed entries. | Human usability, actual external service interaction and hosted Windows/macOS terminals remain unqualified. |
-| Installation / platforms | Node.js minimum is `>=22.19.0`. The [0.4.0 release checks](release/0.4.0.md#qualification) covered 791 tests, local installed hosts and 146 Linux PTY checks each for source and offline installation. | Investigate the hosted Linux x64 Node 22 Setup failures and qualify macOS arm64 on an available runner. |
+| Installation / platforms | Node.js minimum is `>=22.19.0`. The [0.5.0 release checks](release/0.5.0.md#qualification) cover the candidate-specific test, package, installed-host and Setup evidence. | Investigate the hosted Linux x64 Node 22 Setup failures and qualify macOS arm64 on an available runner. |
 
 ## Next acceptance gates
 

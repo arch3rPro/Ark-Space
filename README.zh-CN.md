@@ -29,7 +29,7 @@ ArkSpace 为 Coding Agent 提供聚焦的操作说明，而不是一个巨型 Pr
 
 ### 或者自行安装
 
-当前进度与验收门槛见 [Roadmap](ROADMAP.md)；0.4.0 发布详情和验收证据见[版本说明](release/0.4.0.md)。
+当前进度与验收门槛见 [Roadmap](ROADMAP.md)；0.5.0 发布详情和验收证据见[版本说明](release/0.5.0.md)。
 
 ```bash
 npm install --global @arkspace/cli@latest
@@ -46,7 +46,7 @@ arks web search "agent skills"
 
 > **不要在 Agent 对话中输入 API Key。** `arks setup` 使用隐藏终端输入，并将本地凭证与配置和状态分开存储。CI 与外部 Secret 管理仍可使用环境变量。
 
-Host 安装、验证、更新、卸载、MCP 和凭证细节见 [INSTALL.md](INSTALL.md)。CLI 更新器随 0.1.5 引入。请使用 `@latest` 安装已发布的 CLI，并运行 `arks --version` 确认版本为 `0.4.0`；Skills 需单独更新。
+Host 安装、验证、更新、卸载、MCP 和凭证细节见 [INSTALL.md](INSTALL.md)。CLI 更新器随 0.1.5 引入。请使用 `@latest` 安装已发布的 CLI，并运行 `arks --version` 确认版本为 `0.5.0`；Skills 需单独更新。
 
 ### 检查与更新已安装的 Skills
 
@@ -159,7 +159,7 @@ Protocol Schema 发布在 [`schemas/protocol/v1/`](schemas/protocol/v1/) 下。
 
 ## 版本状态与限制
 
-运行 `npm install --global @arkspace/cli@0.4.0` 安装 ArkSpace 0.4.0，并用 `arks --version` 验证版本。详情见 [0.4.0 版本说明](release/0.4.0.md) 与 [Roadmap](ROADMAP.md)。0.1.7 保留为历史对比基线；0.1.5 引入手动 CLI 更新器。
+运行 `npm install --global @arkspace/cli@0.5.0` 安装 ArkSpace 0.5.0，并用 `arks --version` 验证版本。详情见 [0.5.0 版本说明](release/0.5.0.md) 与 [Roadmap](ROADMAP.md)。0.1.7 保留为历史对比基线；0.1.5 引入手动 CLI 更新器。
 
 Setup 提供搜索引擎、社交媒体、知识库、语言设置和退出五个菜单项，管理 Exa、Tavily、Firecrawl、SearXNG、WeKnora 和 Nitter 六项服务。搜索顺序位于搜索引擎页的标签栏。Linux PTY 自动化覆盖源码和离线安装入口。交互、安全、引擎与呈现决策见 [ADR 0016](docs/adr/accepted/0016-tui-provider-setup.md)、[ADR 0017](docs/adr/accepted/0017-workbench-modal-setup.md)、[ADR 0023](docs/adr/accepted/0023-pi-tui-setup-engine.md) 和 [ADR 0024](docs/adr/accepted/0024-workbench-presentation-contract.md)。
 
@@ -167,7 +167,9 @@ Setup 提供搜索引擎、社交媒体、知识库、语言设置和退出五�
 
 Setup 与 `doctor` 共用本地就绪检查。停用或冷却中的凭据不参与调度。可用 `node dist/cli/main.js doctor --service <id> --json` 检查任意一项服务。单独配置连接也能通过对应检查。按 Esc 可取消联网验证。空配置首次打开 Setup 时会显示目标选择，默认选中取消，按 `g` 可重开。选择目标仅跳转页面。详见[安装与就绪检查](INSTALL.md#readiness-and-optional-live-tests)。
 
-**Browser 下线说明。** 下一个 breaking release 会移除 ArkSpace 自有的 Browser Skill、CLI、MCP 和远程 Browser 会话管理。Firecrawl Web 抓取、结构化提取和站点监控继续保留。当前已发布的 0.4.0 仍提供 42 个工具。
+**0.4.0 的 breaking change。** 该版本移除 UseGPT、ChatGPT Tunnel、远程 HTTP 资料库和本地命令。`arks mcp serve` 默认通过本地 stdio 提供 37 个工具。已有文件、凭据和归档设置仍保留。切换构建前请查看 [升级与回滚](INSTALL.md#upgrading-from-usegpt)。
+
+**0.5.0 的 breaking change。** 该版本移除 ArkSpace 自有的 Browser Skill、CLI 和 MCP 工具、Protocol 契约、Provider 以及会话所有权状态。Firecrawl Web 抓取、Site Monitor、Monitor 和 Firecrawl 凭据继续保留。旧 Browser 设置仍可读取，但不会注册活动工具。切换构建前请查看 [0.5.0 版本说明](release/0.5.0.md)。
 
 当前限制：
 

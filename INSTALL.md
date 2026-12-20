@@ -28,14 +28,14 @@ An Agent performing the installation must:
 
 ## Install the CLI
 
-See the [Roadmap](ROADMAP.md) for current progress, and [0.4.0 release notes](release/0.4.0.md) for release evidence. Install the released CLI:
+See the [Roadmap](ROADMAP.md) for current progress, and [0.5.0 release notes](release/0.5.0.md) for release evidence. Install the released CLI:
 
 ```bash
 npm install --global @arkspace/cli@latest
 arks --version
 ```
 
-The expected installed version is `0.4.0`. Confirm it with `arks --version`. Version 0.1.7 is the historical comparison baseline.
+The expected installed version is `0.5.0`. Confirm it with `arks --version`. Version 0.1.7 is the historical comparison baseline.
 
 ## Install the Skills
 
@@ -125,7 +125,7 @@ Enter the instance address (`http(s)://host[:port]`) and a masked API token. Eac
 
 ## Upgrading from UseGPT
 
-The 0.3.0 CLI includes UseGPT. Version 0.4.0 removes the Skill, commands, Hub, Worker, ChatGPT Tunnel and read-only HTTP library. Local MCP hosts can run `arks mcp serve` over stdio. ChatGPT loses the Tunnel path to all tools, and remote library clients lose `/mcp`. Existing library tokens grant no access to the remaining tools.
+The 0.3.0 CLI includes UseGPT. Version 0.4.0 removes the Skill, commands, Hub, Worker, ChatGPT Tunnel and read-only HTTP library. Version 0.5.0 removes the owned Browser Skill, commands, MCP tools, Provider and session ownership state while retaining Firecrawl Web and Site Monitor. Local MCP hosts can run `arks mcp serve` over stdio. ChatGPT loses the Tunnel path to all tools, and remote library clients lose `/mcp`. Existing library tokens grant no access to the remaining tools.
 
 Before switching, finish pending work and stop any running UseGPT services using the previous installation. Check service managers and remove obsolete startup commands from your deployment. Retain the exact previous package and matching Skill for rollback. A development build can share the published version number and contain additional Agent features.
 
@@ -211,7 +211,7 @@ npx skills@latest list
 
 Installation is ready when:
 
-- `arks --version` reports `0.4.0` for this release;
+- `arks --version` reports `0.5.0` for this release;
 - the services needed by the selected Skills are locally ready (for Web operations, check the required Provider in `arks doctor --json`; connection-only source installations can use the service selector above);
 - the target Agent discovers the selected ArkSpace Skills.
 
@@ -226,7 +226,7 @@ Register MCP only for hosts that need it; Skills can execute `arks` directly.
 
 ## Update
 
-The manual npm updater shipped in 0.1.5. Update the CLI and Skills separately; after updating, `arks --version` should report `0.4.0`:
+The manual npm updater shipped in 0.1.5. Update the CLI and Skills separately; after updating, `arks --version` should report `0.5.0`:
 
 ```bash
 npm install --global @arkspace/cli@latest
@@ -293,7 +293,7 @@ A source checkout remains check-only; use the manual `@latest` npm install above
 
 ```bash
 npm pack --ignore-scripts --pack-destination /path/to/temporary-directory
-npm install --global --ignore-scripts /path/to/temporary-directory/arkspace-cli-0.4.0.tgz
+npm install --global --ignore-scripts /path/to/temporary-directory/arkspace-cli-0.5.0.tgz
 ```
 
-Synchronize the installed WeKnora Skill from the same checkout, preserving unrelated user files, and reload the Agent's Skills. This installs a local 0.4.0 source artifact without publishing; do not infer registry availability from its version string. Updating only the CLI or only the Skill leaves managed execution unavailable. Existing connection and credential files need no changes. Release and cross-platform qualification rules are documented in [Maintenance](docs/maintenance.md) and [Platform Support](docs/platform-support.md).
+Synchronize the installed WeKnora Skill from the same checkout, preserving unrelated user files, and reload the Agent's Skills. This installs a local 0.5.0 source artifact without publishing; do not infer registry availability from its version string. Updating only the CLI or only the Skill leaves managed execution unavailable. Existing connection and credential files need no changes. Release and cross-platform qualification rules are documented in [Maintenance](docs/maintenance.md) and [Platform Support](docs/platform-support.md).
