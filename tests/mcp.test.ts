@@ -30,7 +30,7 @@ describe("MCP stdio transport", () => {
     expect(server.toolInputSchemaJson("web_search")).toBeDefined();
     expect(server.toolInputSchemaJson("archived_agent")).toBeUndefined();
     expect(server.toolInputSchemaJson("usegpt_artifact_publish_file")).toBeUndefined();
-    expect(CAPABILITIES).toHaveLength(42);
+    expect(CAPABILITIES).toHaveLength(37);
   });
 
   it("initializes a fresh host without setup and serves the installed version and Protocol envelopes", async () => {
@@ -73,7 +73,7 @@ describe("MCP stdio transport", () => {
       const result = listed.result as { tools: Array<{ name: string; _meta?: Record<string, unknown>; annotations?: Record<string, unknown> }> };
       expect(result.tools.map(tool => tool.name).sort()).toEqual(CAPABILITIES.map(id => id.replaceAll(".", "_")).sort());
       expect(result.tools.every(tool => !tool._meta?.["openai/fileParams"])).toBe(true);
-      expect(result.tools.map((tool) => tool.name)).toContain("browser_interact");
+      expect(result.tools.map((tool) => tool.name)).not.toContain("browser_interact");
       expect(result.tools.map((tool) => tool.name)).toContain("monitor_create");
 
       send(child, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "monitor_list", arguments: { limit: 5 } } });

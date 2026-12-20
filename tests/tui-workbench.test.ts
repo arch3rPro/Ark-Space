@@ -90,10 +90,10 @@ describe("Setup wording", () => {
 
   it("anomaly zone lists reason, cooldown and open resources by type, and follows the selected row", () => {
     const base = loaded();
-    Object.assign(exaKey(base), { healthReason: "rate-limit", cooldownRemainingMs: 90_000, ownedResources: 3,
-      ownedResourceTypes: { browserSessions: 2, monitors: 0, siteMonitors: 1 } });
+    Object.assign(exaKey(base), { healthReason: "rate-limit", cooldownRemainingMs: 90_000, ownedResources: 1,
+      ownedResourceTypes: { monitors: 0, siteMonitors: 1 } });
     const text = exaPage(base);
-    for (const part of ["限流", "冷却剩余", "待清理资源", "2 个浏览器会话", "1 个站点监控"]) expect(text).toContain(part);
+    for (const part of ["限流", "冷却剩余", "待清理资源", "1 个站点监控"]) expect(text).toContain(part);
     expect(text).not.toContain("0 个监控");
     const second = base.snapshot!.providers.find(p => p.id === "exa")!.keys.length > 1 ? exaPage({ ...base, row: 1 }) : "";
     if (second) expect(second).not.toContain("冷却剩余");

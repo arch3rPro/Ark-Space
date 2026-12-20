@@ -40,18 +40,6 @@
       "Trace this repository's CLI implementation at the supplied commit."
     ]
   },
-  "browser": {
-    "positive": [
-      "Open this dynamic page, take an accessibility snapshot, and inspect the form controls.",
-      "Click the next-page button and verify the page state changed.",
-      "Fill this web form after I approve the exact values and submission target."
-    ],
-    "negative": [
-      "Fetch this public article without interacting with the page.",
-      "Compare these companies and produce a cited research report.",
-      "Create a persistent weekly change monitor."
-    ]
-  },
   "monitor": {
     "positive": [
       "Create a daily recurring search and deliver new results to this webhook.",

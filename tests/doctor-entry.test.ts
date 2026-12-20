@@ -51,7 +51,7 @@ it.each(["weknora", "nitter"] as const)("accepts a %s-only installation without 
 
 it("excludes operator-disabled keys and checks only the selected service", async () => {
   const { home, invoke, network } = await fixture();
-  await writeFile(join(home, "state.json"), JSON.stringify({ version: 1, providers: { exa: { cursor: 0, keys: { [keyIdFor("exa", "env:EXA_API_KEY")]: { status: "disabled", lastFailure: "operator-disabled", consecutiveFailures: 0 } } } }, resources: { browserSessions: {}, monitors: {}, siteMonitors: {} } }));
+  await writeFile(join(home, "state.json"), JSON.stringify({ version: 1, providers: { exa: { cursor: 0, keys: { [keyIdFor("exa", "env:EXA_API_KEY")]: { status: "disabled", lastFailure: "operator-disabled", consecutiveFailures: 0 } } } }, resources: { monitors: {}, siteMonitors: {} } }));
   const result = invoke(["--service", "exa"], { EXA_API_KEY: "doctor-fixture-private-key", NITTER_BASE_URL: "https://doctor-fixture.invalid", NITTER_API_TOKEN: "doctor-fixture-token" });
   expect(result.status).toBe(1);
   const report = JSON.parse(result.stdout);

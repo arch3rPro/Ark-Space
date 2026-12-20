@@ -7,10 +7,10 @@
       "output": {
         "results": [
           {
-            "title": "ArkSpace Browser release",
+            "title": "ArkSpace release",
             "url": "https://example.com/release",
             "publishedDate": "2026-01-01",
-            "highlights": ["Owned browser sessions are available."]
+            "highlights": ["A release was found."]
           }
         ],
         "content": "One new release was found."

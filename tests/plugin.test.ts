@@ -65,7 +65,6 @@ describe("direct-source plugin metadata", () => {
     expect(plugin.interface.capabilities).toEqual([
       "Web search and extraction",
       "Cited research",
-      "Browser interaction",
       "Recurring monitoring",
       "WeKnora knowledge bases",
       "GitHub repository analysis",
@@ -85,7 +84,6 @@ describe("direct-source plugin metadata", () => {
   });
 
   it.each([
-    ["browser", false],
     ["gh-repo", true],
     ["monitor", false],
     ["research", true],

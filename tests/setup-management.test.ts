@@ -39,7 +39,7 @@ it("allocates concurrent keys without collisions across configured, stored, and 
   expect(JSON.stringify(snapshot)).not.toContain("fixture-");
   expect(snapshot.providers.find(p => p.id === "exa")!.keys.find(k => k.reference === refs[0])).toMatchObject({ source: "local", hasLocal: true, status: "enabled", ownedResources: 0 });
 });
-it.each(["browserSessions", "monitors", "siteMonitors"] as const)("guards recorded %s ownership and allows disabling for cleanup", async kind => {
+it.each(["monitors", "siteMonitors"] as const)("guards recorded %s ownership and allows disabling for cleanup", async kind => {
   const paths = await fixture(); const provider = kind === "monitors" ? "exa" : "firecrawl";
   const reference = await addSetupKey(paths, provider, "fixture-owned-secret", {});
   const state = emptyState(); const owner = { provider, keyId: keyIdFor(provider, reference), createdAt: new Date().toISOString(), ...(kind === "monitors" ? { secretPath: "/fixture/webhook" } : {}) };
@@ -241,11 +241,10 @@ it("curates read-only key source, health, sharing and ownership details without 
   await addEnvironmentKey(paths.config, "exa", ref.slice(4));
   const state = emptyState(); const keyId = keyIdFor("firecrawl", ref);
   state.providers.firecrawl = { cursor: 0, keys: { [keyId]: { status: "cooldown", cooldownUntil: Date.now() + 60_000, lastFailure: "rate-limit", consecutiveFailures: 2 } } };
-  state.resources.browserSessions["fixture-authority-url"] = { provider: "firecrawl", keyId, createdAt: new Date().toISOString() };
   state.resources.siteMonitors["fixture-live-url"] = { provider: "firecrawl", keyId, createdAt: new Date().toISOString() };
   await writeFile(paths.state, JSON.stringify(state)); const before = await readFile(paths.state, "utf8");
   const snapshot = await getSetupSnapshot(paths, { FIRECRAWL_API_KEY: "fixture-details-env" });
-  expect(snapshot.providers[2]!.keys[0]).toMatchObject({ source: "environment", hasLocal: true, manualDisabled: false, healthReason: "rate-limit", sharedProviders: ["exa"], ownedResourceTypes: { browserSessions: 1, monitors: 0, siteMonitors: 1 } });
+  expect(snapshot.providers[2]!.keys[0]).toMatchObject({ source: "environment", hasLocal: true, manualDisabled: false, healthReason: "rate-limit", sharedProviders: ["exa"], ownedResourceTypes: { monitors: 0, siteMonitors: 1 } });
   expect(snapshot.providers[2]!.keys[0]!.cooldownRemainingMs).toBeGreaterThan(0);
   expect(JSON.stringify(snapshot)).not.toContain("fixture-"); expect(await readFile(paths.state, "utf8")).toBe(before);
   state.providers.firecrawl!.keys[keyId]!.lastFailure = "fixture-sensitive-metadata";
@@ -262,7 +261,7 @@ it("rechecks ownership under the state lock instead of trusting the menu snapsho
   const gate = new Promise<void>(resolve => { release = resolve; });
   const ownerWrite = jsonStore.withFileLock(paths.state, async () => {
     acquired(); await gate; const state = await loadState(paths.state);
-    state.resources.browserSessions.resource = { provider: "firecrawl", keyId: keyIdFor("firecrawl", ref), createdAt: new Date().toISOString() };
+    state.resources.siteMonitors.resource = { provider: "firecrawl", keyId: keyIdFor("firecrawl", ref), createdAt: new Date().toISOString() };
     await jsonStore.writeJsonAtomic(paths.state, state);
   });
   await ready;

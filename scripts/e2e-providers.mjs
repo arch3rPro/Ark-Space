@@ -30,13 +30,6 @@ try {
   await invoke("code.context", { query: "Node.js AbortSignal.any usage", provider: "exa", tokens: 1_000, timeoutMs: 60_000 });
   for (const provider of ["exa", "tavily"]) await invoke("research.run", { prompt: "Using official Node.js sources only, state what AbortSignal.any does and provide citations.", provider, depth: "concise", timeoutMs: 600_000 });
 
-  const opened = await invoke("browser.open", { url: "https://example.com", ttlSeconds: 120, activityTtlSeconds: 60, timeoutMs: 60_000 });
-  const sessionId = opened.data.sessionId;
-  cleanups.push(() => invoke("browser.close", { sessionId, timeoutMs: 60_000 }, false));
-  await invoke("browser.snapshot", { sessionId, interactiveOnly: true, timeoutMs: 60_000 });
-  await invoke("browser.status", { sessionId, timeoutMs: 60_000 });
-  await invoke("browser.close", { sessionId, timeoutMs: 60_000 }); cleanups.pop();
-
   const secretPath = join(home, "exa-monitor.secret");
   const exa = await invoke("monitor.create", { name: "ArkSpace release E2E", query: "ArkSpace release E2E marker", numResults: 1, period: "1h", webhookUrl, webhookSecretPath: secretPath, confirmed: true, timeoutMs: 60_000 });
   const exaMonitorId = exa.data.monitorId;

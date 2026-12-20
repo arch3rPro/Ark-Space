@@ -1,9 +1,10 @@
 import { mkdtemp, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { addEnvironmentKey, initializeConfig, loadConfig } from "../src/config/store.js";
+import { loadState } from "../src/key-pool/key-pool.js";
 import { ArkSpaceConfigSchema, defaultConfig } from "../src/config/schema.js";
 
 const directories: string[] = [];
@@ -56,6 +57,7 @@ describe("configuration evolution", () => {
     } };
     const tools = {
       "usegpt.artifact.read": { enabled: false, mcpName: "archived_reader", cliName: "archived" },
+      "browser.open": { enabled: false, mcpName: "archived_browser", cliName: "browser_old" },
       ...(agent ? { "usegpt.agent.dispatch": { enabled: true } } : {}),
     };
     const original = JSON.stringify({ ...initial, connections, tools });
@@ -67,6 +69,15 @@ describe("configuration evolution", () => {
     expect(await loadConfig(path)).toMatchObject({ connections, tools });
     expect(ArkSpaceConfigSchema.safeParse({ ...initial, tools: { "usegpt.unknown": {} } }).success).toBe(false);
     expect(ArkSpaceConfigSchema.safeParse({ ...initial, connections: { usegpt: { unknown: true } } }).success).toBe(false);
+  });
+
+  it("loads empty legacy Browser state and blocks active legacy sessions", async () => {
+    const config = await configPath();
+    const statePath = join(dirname(config), "state.json");
+    await writeFile(statePath, JSON.stringify({ version: 1, providers: {}, resources: { browserSessions: {}, monitors: {}, siteMonitors: {} } }));
+    await expect(loadState(statePath)).resolves.toEqual({ version: 1, providers: {}, resources: { monitors: {}, siteMonitors: {} } });
+    await writeFile(statePath, JSON.stringify({ version: 1, providers: {}, resources: { browserSessions: { session: { provider: "firecrawl", keyId: "0123456789abcdef", createdAt: "2026-01-01T00:00:00.000Z" } }, monitors: {}, siteMonitors: {} } }));
+    await expect(loadState(statePath)).rejects.toThrow(/Close all ArkSpace Browser sessions/);
   });
 
   it("rejects invalid tool names", () => {

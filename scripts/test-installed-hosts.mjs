@@ -46,6 +46,7 @@ async function verifyInstalledMcp(executable) {
   const config = await parseJsonFile(configPath);
   config.connections = { usegpt: { enabled: true, libraryEnabled: true, agentEnabled: true } };
   config.tools["usegpt.artifact.read"] = { mcpName: "archived_reader" };
+  config.tools["browser.open"] = { mcpName: "archived_browser" };
   config.providerOrder = ["tavily"];
   config.providers.tavily.baseUrl = `http://127.0.0.1:${address.port}`;
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
@@ -71,8 +72,8 @@ async function verifyInstalledMcp(executable) {
   send(child, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
   const toolList = await response(messages, 2, readProtocolError);
   const tools = toolList.result.tools.map((tool) => tool.name);
-  if (tools.length !== 42 || tools.some(name => name.startsWith("usegpt_") || name === "archived_reader")) throw new Error("Unexpected installed MCP tools with archived configuration.");
-  for (const required of ["web_search", "browser_interact", "monitor_create", "monitor_site_create"]) if (!tools.includes(required)) throw new Error(`Installed MCP did not discover ${required}.`);
+  if (tools.length !== 37 || tools.some(name => name.startsWith("usegpt_") || name === "archived_reader" || name === "archived_browser")) throw new Error("Unexpected installed MCP tools with archived configuration.");
+  for (const required of ["web_search", "monitor_create", "monitor_site_create"]) if (!tools.includes(required)) throw new Error(`Installed MCP did not discover ${required}.`);
   send(child, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "monitor_list", arguments: { limit: 1 } } });
   const call = await response(messages, 3, readProtocolError);
   if (call.result?.structuredContent?.capability !== "monitor.list") throw new Error("Installed MCP tool call failed.");

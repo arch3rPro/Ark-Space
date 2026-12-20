@@ -281,7 +281,7 @@ printf '  %s✓ wrote%s release/identity.json\n' "$GREEN" "$RESET"
 note "An agent must still align package.json and LICENSE, and explicit authorization is required before private:true is removed."
 
 stage "Run credentialed Provider E2E"
-warn "This creates paid jobs, a Browser session, an Exa Monitor, and a Firecrawl Site Monitor."
+warn "This creates paid jobs, an Exa Monitor, and a Firecrawl Site Monitor."
 say "ArkSpace attempts cleanup on success, failure, SIGINT, and SIGTERM. A hard kill or acceptance-unknown create still requires dashboard cleanup."
 if confirm "Run npm run test:e2e now and accept remote charges?"; then
   export EXA_API_KEY TAVILY_API_KEY FIRECRAWL_API_KEY ARKSPACE_E2E_WEBHOOK_URL

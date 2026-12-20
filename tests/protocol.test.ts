@@ -34,7 +34,7 @@ import {
   WebRelatedRequestSchema,
   WebSearchRequestSchema,
 } from "../src/protocol/schema.js";
-import { parseBrowserInteractRequest, parseBrowserOpenRequest, parseMonitorCreateRequest, ResourceRequestSchemas } from "../src/protocol/resource-schema.js";
+import { parseMonitorCreateRequest, ResourceRequestSchemas } from "../src/protocol/resource-schema.js";
 import { SiteMonitorRequestSchemas } from "../src/protocol/site-monitor-schema.js";
 
 describe("protocol v1", () => {
@@ -207,12 +207,6 @@ describe("protocol v1", () => {
         },
       }),
     ).toThrow(/type: object/);
-  });
-
-  it("bounds Browser actions and requires explicit side-effect confirmation", () => {
-    expect(parseBrowserOpenRequest({ protocolVersion: 1, capability: "browser.open", input: { url: "https://example.com" } })).toMatchObject({ ttlSeconds: 600, activityTtlSeconds: 300 });
-    expect(() => parseBrowserInteractRequest({ protocolVersion: 1, capability: "browser.interact", input: { sessionId: "session", action: { type: "click", ref: "@e1" }, confirmed: false } })).toThrow();
-    expect(() => parseBrowserInteractRequest({ protocolVersion: 1, capability: "browser.interact", input: { sessionId: "session", action: { type: "click", ref: "button" }, confirmed: true } })).toThrow();
   });
 
   it("requires bounded Monitor schedules, HTTPS webhooks, and confirmation", () => {
