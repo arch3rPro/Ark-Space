@@ -6,7 +6,10 @@
       "I need both zero downtime and removal of the existing API; clarify the conflicting requirements.",
       "Restate in your own words what you think my goals are and what the problem i'm trying to solve is.",
       "Before changing anything, summarize your understanding of my desired outcome, scope, and constraints.",
-      "Tell me what you believe I have asked for and identify anything that remains undecided."
+      "Tell me what you believe I have asked for and identify anything that remains undecided.",
+      "Restate only the current request about one error message before making changes.",
+      "Summarize this small configuration change without bringing in unrelated earlier tasks.",
+      "Confirm your understanding of the current issue using only the context needed for it."
     ],
     "negative": [
       "Fetch this exact public URL and return its main content.",

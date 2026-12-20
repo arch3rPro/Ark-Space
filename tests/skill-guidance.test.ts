@@ -62,12 +62,17 @@ describe("canonical Skill guidance", () => {
     ) as ActivationFixtures;
     const positive = fixtures.askme?.positive ?? [];
     expect(positive).toContain("Restate in your own words what you think my goals are and what the problem i'm trying to solve is.");
-    expect(content).toContain("Restate the user's goals and problem");
+    expect(content).toContain("Restate the user's current goal and problem");
     expect(content).toContain("This request does not require ambiguity or conflict.");
     expect(content).toContain("Do not begin implementation, ask a new interview question, or treat the restatement as authorization for side effects");
-    expect(content).toContain("A restatement-only request does not enter this loop");
+    expect(content).toContain("The active task is the latest actionable request plus the smallest amount of direct context");
+    expect(content).toContain("Do not import unrelated earlier tasks");
+    expect(content).toContain("Expand the scope only when the user asks for a whole-session review");
+    expect(content).toContain("Do not run an interview for a restatement-only request");
+    expect(content).toContain("do not restart the whole conversation");
     const recovery = await readFile(resolve(skillsRoot, "askme/references/recovery.md"), "utf8");
-    expect(recovery).toContain("Restatement request");
+    expect(recovery).toContain("active task segment");
+    expect(recovery).toContain("Do not turn it into a whole-session review");
     expect(recovery).toContain("Do not treat the request as implementation authorization");
   });
 
