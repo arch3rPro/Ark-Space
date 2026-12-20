@@ -59,6 +59,15 @@ Record a post-release passing `npm run test:e2e` using the procedure in `docs/pr
 
 `npm run verify:release` composes project structure validation, typechecking, package verification, identity, legal metadata, and clean-Git checks. A release candidate must pass both `npm run check` and `npm run verify:release` on a clean reviewed commit. The verifier does not publish or tag. Installed-host, hosted platform, and credentialed Provider evidence must be evaluated and reported for the candidate; prior 0.1 arrangements are not a 0.2.0 waiver.
 
+## Version selection and release authorization
+
+- Treat the candidate version as an explicit project decision. Never infer or change it solely from the diff, the size of a feature, or a previous release pattern.
+- When the user requests a release without naming a version, inspect the current baseline and propose a version with the SemVer reasoning. Wait for the user's confirmation before changing any version-bearing file.
+- In the pre-1.0 series, use the patch component for compatible fixes and the minor component for a new release line or a public contract/boundary change. These are recommendations until the user confirms the candidate version.
+- Keep candidate preparation and formal publication separate. Candidate preparation may include the confirmed version metadata, a pushed reviewed commit, validation, a retained tarball, an SHA-256 file, isolated installation, and CLI/MCP/Setup checks. It does not create a Git tag, publish to npm, or create a GitHub Release.
+- Formal publication requires a separate explicit authorization after the candidate evidence is reported. Use the exact retained tarball, create and push the tag and GitHub Release, publish the same package to npm, then verify the public package, tag, release assets, and checksums.
+- Record hosted CI successes, cancellations, and failures precisely. Do not silently treat a cancelled or failed job as a pass, and do not expand the release into an unrelated platform repair without authorization.
+
 ## Release boundary
 
 Publishing requires a clean reviewed commit, passing `npm run check` and `npm run verify:release`, and separate explicit authorization to publish. Passing checks or preparing 0.2.0 is not publication authorization. Publication does not declare replacement cutover complete; the stricter gates in `docs/migration.md` still govern replacing or retiring the existing ArkSpace project. Do not publish npm packages, create tags, change plugin versions, or retire the existing project as a side effect of ordinary maintenance.

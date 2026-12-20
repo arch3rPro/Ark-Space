@@ -72,7 +72,7 @@ Prefer a narrow concrete module over a speculative framework. Introduce an exten
 - Documentation changes must leave local links valid and English/Chinese README facts aligned.
 - Structural changes require applicable cross-platform and installed-entry evidence before completion.
 - Follow `docs/maintenance.md#plugin-release-boundary`: plugins load canonical sources directly; only the Node/TypeScript CLI is built, while plugin versions change during an explicitly requested release.
-- Do not publish packages, create tags, push releases, or change versions unless explicitly requested.
+- Do not publish packages, create tags, push releases, or change versions unless explicitly requested. Version selection itself requires explicit confirmation when the user has not named the version. Follow `docs/maintenance.md` for the candidate-preparation and formal-publication boundary.
 - Leave unrelated and user-created files untouched.
 
 ## Agent skills
